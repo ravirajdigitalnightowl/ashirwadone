@@ -9,8 +9,10 @@ const AdminVisitorsScreen = ({ navigation }: any) => {
   const { theme } = useContext(ThemeContext);
   const styles = getStyles(theme);
 
+  // States for Filtering
   const [timeRange, setTimeRange] = useState('Today');
   const [isMonthView, setIsMonthView] = useState(false);
+  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear().toString()); 
   
   const [activeFilter, setActiveFilter] = useState('Inside');
   
@@ -18,7 +20,6 @@ const AdminVisitorsScreen = ({ navigation }: any) => {
   const [modalVisible, setModalVisible] = useState(false);
   const [fullScreenImage, setFullScreenImage] = useState<string | null>(null);
 
-  // 🔥 FIX: Extracted Infinite Query properties
   const { 
     data, 
     isLoading, 
@@ -27,9 +28,12 @@ const AdminVisitorsScreen = ({ navigation }: any) => {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage
-  } = useActiveVisitors(timeRange);
+  } = useActiveVisitors(
+    isMonthView ? undefined : timeRange, 
+    isMonthView ? timeRange : undefined, 
+    isMonthView ? selectedYear : undefined
+  );
   
-  // 🔥 FIX: Correct way to extract data from useInfiniteQuery
   const visitors = data?.pages?.flatMap(page => page?.data?.visitors || []) || [];
 
   const filteredVisitors = visitors.filter((v: any) => {
@@ -38,7 +42,6 @@ const AdminVisitorsScreen = ({ navigation }: any) => {
     return v.status === activeFilter;
   });
 
-  // 🔥 FIX: Infinite Scroll Load More handler
   const handleLoadMore = () => {
     if (hasNextPage && !isFetchingNextPage) {
       fetchNextPage();
@@ -70,13 +73,14 @@ const AdminVisitorsScreen = ({ navigation }: any) => {
     setModalVisible(true);
   };
 
+  // 🔥 FIX 1: Corrected return type from array to string to avoid rendering crashes
   const formatDisplayNames = (nameStr: string) => {
     if (!nameStr) return 'Unknown';
     const nameArr = nameStr.split(',').map(n => n.trim());
     if (nameArr.length > 2) {
       return `${nameArr.slice(0, 2).join(', ')} & ${nameArr.length - 2} more`;
     }
-    return nameArr;
+    return nameStr; 
   };
 
   const renderVisitorCard = ({ item }: any) => (
@@ -102,7 +106,6 @@ const AdminVisitorsScreen = ({ navigation }: any) => {
           {formatDisplayNames(item.name)}
         </Text>
         <Text style={styles.visitorDetails}>
-          {/* 🔥 UPDATE: Floor field bhi add kiya display mein */}
           {item.tower ? `${item.tower} - ` : ''}{item.floor ? `${item.floor} - ` : ''}Flat {item.flatNo} • {item.visitorType}
         </Text>
         <Text style={styles.timeText}>
@@ -135,6 +138,7 @@ const AdminVisitorsScreen = ({ navigation }: any) => {
         </View>
       </View>
 
+      {/* Date Filter Selection */}
       <View style={{ paddingHorizontal: 20, paddingTop: 15, paddingBottom: 5, backgroundColor: theme.surface }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center' }}>
           
@@ -145,6 +149,14 @@ const AdminVisitorsScreen = ({ navigation }: any) => {
                 onPress={() => setIsMonthView(false)}
               >
                 <MaterialCommunityIcons name="arrow-left" size={18} color={theme.textMain} />
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={() => setSelectedYear(String(Number(selectedYear) - 1))} style={{ marginRight: 10 }}>
+                <MaterialCommunityIcons name="chevron-left" size={20} color={theme.textMain} />
+              </TouchableOpacity>
+              <Text style={{ fontSize: 14, fontWeight: '800', color: theme.primary, marginRight: 10 }}>{selectedYear}</Text>
+              <TouchableOpacity onPress={() => setSelectedYear(String(Number(selectedYear) + 1))} style={{ marginRight: 10 }}>
+                <MaterialCommunityIcons name="chevron-right" size={20} color={theme.textMain} />
               </TouchableOpacity>
 
               {monthFilters.map((month) => (
@@ -173,6 +185,8 @@ const AdminVisitorsScreen = ({ navigation }: any) => {
                   onPress={() => { 
                     if (range === 'By Month') {
                       setIsMonthView(true);
+                      // Default to current month when switching to month view
+                      setTimeRange(monthFilters[new Date().getMonth()]);
                     } else {
                       setTimeRange(range);
                     }
@@ -206,6 +220,7 @@ const AdminVisitorsScreen = ({ navigation }: any) => {
         </ScrollView>
       </View>
 
+      {/* Data Loading */}
       {isLoading && !isRefetching ? (
         <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 40 }} />
       ) : (
@@ -213,7 +228,6 @@ const AdminVisitorsScreen = ({ navigation }: any) => {
           data={filteredVisitors}
           keyExtractor={(item) => item._id}
           renderItem={renderVisitorCard}
-          // 🔥 FIX: Infinite Scroll Props
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.5}
           ListFooterComponent={
@@ -267,6 +281,8 @@ const AdminVisitorsScreen = ({ navigation }: any) => {
                 </View>
 
                 <View style={styles.detailsGrid}>
+                  
+                  {/* 🔥 FIX 2: Added Purpose Display Logic here */}
                   {selectedVisitor.purpose ? (
                     <View style={[styles.detailItem, { width: '100%' }]}>
                       <Text style={styles.detailLabel}>Purpose of Visit</Text>
@@ -276,7 +292,6 @@ const AdminVisitorsScreen = ({ navigation }: any) => {
 
                   <View style={styles.detailItem}>
                     <Text style={styles.detailLabel}>Destination</Text>
-                    {/* 🔥 UPDATE: Floor field bhi add kiya destination mein */}
                     <Text style={styles.detailValue}>{selectedVisitor.tower ? `${selectedVisitor.tower} - ` : ''}{selectedVisitor.floor ? `${selectedVisitor.floor} - ` : ''}Flat {selectedVisitor.flatNo}</Text>
                   </View>
                   <View style={styles.detailItem}>
@@ -374,10 +389,10 @@ const getStyles = (theme: ThemeColors) => StyleSheet.create({
   modalTitle: { fontSize: 20, fontWeight: '800', color: theme.textMain },
   closeBtn: { padding: 4, backgroundColor: theme.background, borderRadius: 20 },
   
-  modalTopSection: { flexDirection: 'row', alignItems: 'center', marginBottom: 24, paddingBottom: 24, borderBottomWidth: 1, borderBottomColor: theme.border },
-  modalPhotoContainer: { width: 80, height: 80, borderRadius: 40, backgroundColor: theme.primaryLight, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  modalTopSection: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, paddingBottom: 20, borderBottomWidth: 1, borderBottomColor: theme.border },
+  modalPhotoContainer: { width: 70, height: 70, borderRadius: 35, backgroundColor: theme.primaryLight, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   modalPhoto: { width: '100%', height: '100%' },
-  modalName: { fontSize: 22, fontWeight: '800', color: theme.textMain },
+  modalName: { fontSize: 20, fontWeight: '800', color: theme.textMain, marginBottom: 4 },
   
   detailsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 24 },
   detailItem: { width: '48%', backgroundColor: theme.background, padding: 16, borderRadius: 12, marginBottom: 12, borderWidth: 1, borderColor: theme.border },

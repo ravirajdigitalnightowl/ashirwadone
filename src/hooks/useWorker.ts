@@ -1,5 +1,4 @@
-// src/hooks/useWorker.ts
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { workerService } from '../services/workerService';
 import { Alert } from 'react-native';
 
@@ -7,7 +6,6 @@ import { Alert } from 'react-native';
 // WORKER TASKS HOOKS
 // ==========================================
 
-// 🔥 UPDATE: Upgraded to useInfiniteQuery & added month/year filters
 export const useWorkerTasks = (status: string = 'All', timeRange: string = 'This Month', month?: string, year?: string) => {
   return useInfiniteQuery({
     queryKey: ['workerTasks', status, timeRange, month, year],
@@ -19,7 +17,6 @@ export const useWorkerTasks = (status: string = 'All', timeRange: string = 'This
   });
 };
 
-// Hook: Complete Task
 export const useCompleteTask = (onSuccessCallback?: () => void) => {
   const queryClient = useQueryClient();
 
@@ -37,15 +34,33 @@ export const useCompleteTask = (onSuccessCallback?: () => void) => {
   });
 };
 
-// Hook: Toggle Duty Status
-export const useToggleDuty = () => {
+// ==========================================
+// ATTENDANCE & DUTY HOOKS (🔥 NAYA)
+// ==========================================
+
+// Hook: Check Today's Duty Status (Modal Logic)
+export const useTodayDutyStatus = () => {
+  return useQuery({
+    queryKey: ['todayDutyStatus'],
+    queryFn: workerService.getTodayDutyStatus,
+  });
+};
+
+// Hook: Toggle Duty Status (Mark In/Out)
+// Hook: Toggle Duty Status (Mark In/Out)
+export const useToggleDuty = (onSuccessCallback?: () => void) => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: workerService.toggleDuty,
+    // 🔥 NAYA: Action parameter receive karo
+    mutationFn: (action: 'CHECK_IN' | 'CHECK_OUT') => workerService.toggleDuty(action),
     onSuccess: (data) => {
-      // Optional: Agar profile caching use kar rahe ho toh yahan invalidate kar sakte ho
-      Alert.alert('Duty Updated', data.message);
+      queryClient.invalidateQueries({ queryKey: ['todayDutyStatus'] });
+      Alert.alert('Duty Status', data.message);
+      if (onSuccessCallback) onSuccessCallback();
+    },
+    onError: (error: any) => {
+      Alert.alert('Error', error.response?.data?.message || 'Failed to update duty status');
     },
   });
 };

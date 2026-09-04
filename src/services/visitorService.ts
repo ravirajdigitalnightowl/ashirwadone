@@ -22,6 +22,12 @@ export const visitorService = {
     return response.data;
   },
 
+  // 🔥 NAYA: Guard/Admin marks the visitor as entered (After resident approval)
+  markEntry: async (visitorId: string) => {
+    const response = await api.patch(`/visitors/${visitorId}/enter`);
+    return response.data;
+  },
+
   // Guard/Admin: Mark visitor as exited
   markExit: async (visitorId: string) => {
     const response = await api.patch(`/visitors/${visitorId}/exit`);

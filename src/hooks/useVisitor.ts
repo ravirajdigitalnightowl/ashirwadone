@@ -16,8 +16,6 @@ export const useActiveVisitors = (timeRange: string = 'Today', month?: string, y
       return lastPage.hasMore ? allPages.length + 1 : undefined;
     },
     initialPageParam: 1,
-    // Har 10 second mein auto-refresh taaki resident ka approval turant dikh jaye
-    refetchInterval: 10000, 
   });
 };
 
@@ -42,6 +40,22 @@ export const useRequestEntry = (onSuccessCallback?: () => void) => {
     },
     onError: (error: any) => {
       Alert.alert('Error', error.response?.data?.message || 'Failed to request entry');
+    },
+  });
+};
+
+// 🔥 NAYA HOOK: Guard Marks Entry (Approved -> Entered)
+export const useMarkEntry = (onSuccessCallback?: () => void) => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: visitorService.markEntry,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['activeVisitors'] });
+      if (onSuccessCallback) onSuccessCallback();
+    },
+    onError: (error: any) => {
+      Alert.alert('Error', error.response?.data?.message || 'Failed to mark entry');
     },
   });
 };
@@ -72,7 +86,11 @@ export const useRespondToEntry = (onSuccessCallback?: () => void) => {
   return useMutation({
     mutationFn: visitorService.respondToEntry,
     onSuccess: () => {
+      // Guard ke list update ke liye
       queryClient.invalidateQueries({ queryKey: ['activeVisitors'] });
+      // 🔥 FIX: Resident ke dashboard ('MyVisitors') cache ko clear karne ke liye
+      queryClient.invalidateQueries({ queryKey: ['myVisitors'] }); 
+      
       if (onSuccessCallback) onSuccessCallback();
     },
     onError: (error: any) => {
@@ -88,6 +106,8 @@ export const useInviteVisitor = (onSuccessCallback?: (data: any) => void) => {
     mutationFn: visitorService.inviteVisitor,
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['activeVisitors'] });
+      // 🔥 FIX: Invite generate hone par bhi resident dashboard update hona chahiye
+      queryClient.invalidateQueries({ queryKey: ['myVisitors'] }); 
       if (onSuccessCallback) onSuccessCallback(data);
     },
     onError: (error: any) => {

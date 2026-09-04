@@ -1,4 +1,4 @@
-// // // src/screens/resident/MyVisitorsScreen.tsx
+// src/screens/resident/MyVisitorsScreen.tsx
 import React, { useContext, useState } from 'react';
 import { 
   View, Text, SafeAreaView, FlatList, TouchableOpacity, StyleSheet, 
@@ -24,7 +24,6 @@ const MyVisitorsScreen = ({ navigation }: any) => {
   const [modalVisible, setModalVisible] = useState(false);
   const [fullScreenImage, setFullScreenImage] = useState<string | null>(null);
 
-  // 🔥 UPDATE: useInfiniteQuery properties extracted
   const { 
     data, 
     isLoading, 
@@ -39,13 +38,16 @@ const MyVisitorsScreen = ({ navigation }: any) => {
     selectedYear
   );
 
-  // 🔥 FIX: Correct way to extract data from useInfiniteQuery
   const visitors = data?.pages?.flatMap(page => page?.data?.visitors || []) || [];
 
   const filteredVisitors = visitors.filter((v: any) => {
     if (activeFilter === 'All') return true;
-    if (activeFilter === 'Inside') return v.status === 'Approved' || v.status === 'Entered';
+    if (activeFilter === 'Approved') return v.status === 'Approved';
+    if (activeFilter === 'Inside') return v.status === 'Entered';
     if (activeFilter === 'Expected') return v.status === 'Expected';
+    if (activeFilter === 'Pending') return v.status === 'Pending';
+    if (activeFilter === 'Exited') return v.status === 'Exited';
+    if (activeFilter === 'Denied') return v.status === 'Denied';
     return v.status === activeFilter;
   });
 
@@ -58,7 +60,8 @@ const MyVisitorsScreen = ({ navigation }: any) => {
   const getStatusColor = (status: string) => {
     if (status === 'Expected') return '#F59E0B'; 
     if (status === 'Pending') return theme.status.pending;
-    if (status === 'Approved' || status === 'Entered') return theme.status.resolved;
+    if (status === 'Approved') return '#3B82F6'; 
+    if (status === 'Entered') return theme.status.resolved; 
     if (status === 'Denied') return '#EF4444'; 
     return theme.textMuted; 
   };
@@ -99,7 +102,9 @@ const MyVisitorsScreen = ({ navigation }: any) => {
           {formatDisplayNames(item.name)}
         </Text>
         <View style={{ flexShrink: 0, backgroundColor: getStatusColor(item.status) + '20', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: getStatusColor(item.status) }}>
-          <Text style={{ color: getStatusColor(item.status), fontSize: 11, fontWeight: 'bold', textTransform: 'uppercase' }}>{item.status}</Text>
+          <Text style={{ color: getStatusColor(item.status), fontSize: 11, fontWeight: 'bold', textTransform: 'uppercase' }}>
+            {item.status === 'Entered' ? 'Inside' : item.status}
+          </Text>
         </View>
       </View>
       
@@ -149,7 +154,6 @@ const MyVisitorsScreen = ({ navigation }: any) => {
                 <MaterialCommunityIcons name="arrow-left" size={18} color={theme.textMain} />
               </TouchableOpacity>
 
-              {/* Year Selector */}
               <TouchableOpacity onPress={() => setSelectedYear(String(Number(selectedYear) - 1))} style={{ marginRight: 10 }}>
                 <MaterialCommunityIcons name="chevron-left" size={20} color={theme.textMain} />
               </TouchableOpacity>
@@ -206,7 +210,7 @@ const MyVisitorsScreen = ({ navigation }: any) => {
 
       <View style={styles.filterWrapper}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
-          {['Expected', 'Inside', 'Pending', 'Exited', 'Denied'].map((filter) => (
+          {['Expected', 'Approved', 'Inside', 'Pending', 'Exited', 'Denied', 'All'].map((filter) => (
             <TouchableOpacity 
               key={filter}
               style={[styles.statusChip, activeFilter === filter && { backgroundColor: theme.primary, borderColor: theme.primary }]}
@@ -228,7 +232,6 @@ const MyVisitorsScreen = ({ navigation }: any) => {
           contentContainerStyle={{ padding: 20, paddingBottom: 100 }}
           refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={theme.primary} />}
           ListEmptyComponent={<Text style={styles.emptyText}>No visitors found.</Text>}
-          // 🔥 FIX: Infinite Scroll Props
           onEndReached={() => {
             if (hasNextPage && !isFetchingNextPage) {
               fetchNextPage();
@@ -279,7 +282,7 @@ const MyVisitorsScreen = ({ navigation }: any) => {
                   <View style={{ flex: 1, marginLeft: 16 }}>
                     <Text style={styles.modalName}>{selectedVisitor.name}</Text>
                     <View style={[styles.statusBadge, { backgroundColor: getStatusColor(selectedVisitor.status) }]}>
-                      <Text style={styles.statusText}>{selectedVisitor.status}</Text>
+                      <Text style={styles.statusText}>{selectedVisitor.status === 'Entered' ? 'Inside' : selectedVisitor.status}</Text>
                     </View>
                   </View>
                 </View>

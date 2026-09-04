@@ -1,4 +1,4 @@
-// // src/hooks/useAdmin.ts
+// src/hooks/useAdmin.ts
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { adminService } from '../services/adminService';
 import { Alert } from 'react-native';
@@ -58,10 +58,12 @@ export const useAdminStats = () => {
 // ATTENDANCE HOOK (🔥 NEW SAAS FEATURE)
 // ==========================================
 
-export const useAttendanceReport = (date?: string, month?: string, year?: string) => {
+// 🔥 NAYA: workerId parameter add kiya gaya
+export const useAttendanceReport = (date?: string, month?: string, year?: string, workerId?: string) => {
   return useInfiniteQuery({
-    queryKey: ['adminAttendance', date, month, year],
-    queryFn: ({ pageParam = 1 }) => adminService.getAttendanceReport({ date, month, year, pageParam, limit: 10 }),
+    // 🔥 NAYA: workerId ko queryKey mein add kiya taaki filter change hone par refetch ho
+    queryKey: ['adminAttendance', date, month, year, workerId],
+    queryFn: ({ pageParam = 1 }) => adminService.getAttendanceReport({ date, month, year, workerId, pageParam, limit: 10 }),
     getNextPageParam: (lastPage, allPages) => {
       return lastPage.hasMore ? allPages.length + 1 : undefined;
     },

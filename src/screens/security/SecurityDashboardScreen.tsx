@@ -8,18 +8,27 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import { ThemeContext } from '../../context/ThemeContext';
 import { ThemeColors } from '../../theme/colors';
 import { AuthContext } from '../../context/AuthContext';
-import { useActiveVisitors, useMarkExit, useVerifyPasscode } from '../../hooks/useVisitor';
+import { useActiveVisitors, useMarkExit, useMarkEntry, useVerifyPasscode } from '../../hooks/useVisitor';
+
+// 🔥 Added Duty Hooks
+import { useTodayDutyStatus, useToggleDuty } from '../../hooks/useWorker';
 
 const SecurityDashboardScreen = ({ navigation }: any) => {
   const { theme } = useContext(ThemeContext);
   const styles = getStyles(theme);
-  const { userData } = useContext(AuthContext);
+  
+  // 🔥 UPDATE: logout function extract kiya
+  const { userData, logout } = useContext(AuthContext);
+
+  // 🔥 ATTENDANCE HOOKS
+  const { data: dutyData, isLoading: isLoadingDuty } = useTodayDutyStatus();
+  const { mutate: toggleDuty, isPending: isTogglingDuty } = useToggleDuty();
+  const hasCheckedIn = dutyData?.hasCheckedIn;
 
   const [timeRange, setTimeRange] = useState('Today');
   const [isMonthView, setIsMonthView] = useState(false);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear().toString());
 
-  // 🔥 FIX: Extracted Infinite Query properties
   const { 
     data, 
     isLoading, 
@@ -35,8 +44,9 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
   );
   
   const { mutate: markExit, isPending: isExiting } = useMarkExit();
+  const { mutate: markEntry, isPending: isEntering } = useMarkEntry();
 
-  const [activeFilter, setActiveFilter] = useState('Inside');
+  const [activeFilter, setActiveFilter] = useState('Approved');
   const [selectedVisitor, setSelectedVisitor] = useState<any>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [fullScreenImage, setFullScreenImage] = useState<string | null>(null);
@@ -56,18 +66,26 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
     return () => listener.remove();
   }, [refetch]);
 
-  // 🔥 FIX: Correct way to extract data from useInfiniteQuery
   const visitors = data?.pages?.flatMap(page => page?.data?.visitors || []) || [];
 
   const filteredVisitors = visitors.filter((v: any) => {
     if (activeFilter === 'All') return true;
-    if (activeFilter === 'Inside') return v.status === 'Approved' || v.status === 'Entered';
+    if (activeFilter === 'Approved') return v.status === 'Approved';
+    if (activeFilter === 'Inside') return v.status === 'Entered';
     if (activeFilter === 'Pending') return v.status === 'Pending';
     if (activeFilter === 'Expected') return v.status === 'Expected'; 
     if (activeFilter === 'Exited') return v.status === 'Exited';
     if (activeFilter === 'Denied') return v.status === 'Denied';
     return true;
   });
+
+  const handleEntry = (id: string) => {
+    markEntry(id, {
+      onSuccess: () => {
+        setModalVisible(false);
+      }
+    });
+  };
 
   const handleExit = (id: string) => {
     markExit(id, {
@@ -85,6 +103,14 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
     }
   };
 
+  // 🔥 NAYA: Modal ke andar ke logout button ke liye handler
+  const handleLogout = () => {
+    Alert.alert('Logout', 'Are you sure you want to log out?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Logout', style: 'destructive', onPress: () => logout() }
+    ]);
+  };
+
   const openVisitorDetails = (visitor: any) => {
     setSelectedVisitor(visitor);
     setModalVisible(true);
@@ -93,7 +119,8 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
   const getStatusColor = (status: string) => {
     if (status === 'Expected') return '#F59E0B'; 
     if (status === 'Pending') return theme.status.pending;
-    if (status === 'Approved' || status === 'Entered') return theme.status.resolved;
+    if (status === 'Approved') return '#3B82F6'; 
+    if (status === 'Entered') return theme.status.resolved; 
     if (status === 'Denied') return '#EF4444'; 
     return theme.textMuted; 
   };
@@ -113,12 +140,22 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
   const getDisplayTime = (item: any) => {
     if (item.status === 'Exited' && item.exitTime) {
       return `Exited: ${formatTime(item.exitTime)}`;
-    } else if ((item.status === 'Approved' || item.status === 'Entered') && item.entryTime) {
+    } else if (item.status === 'Entered' && item.entryTime) {
       return `Entered: ${formatTime(item.entryTime)}`;
     } else if (item.status === 'Expected') {
       return `Expected: ${formatTime(item.expectedDate || item.createdAt)}`;
     }
     return formatTime(item.createdAt);
+  };
+
+  // 🔥 FIX 1: Format multiple visitor names properly
+  const formatDisplayNames = (nameStr: string) => {
+    if (!nameStr) return 'Unknown';
+    const nameArr = nameStr.split(',').map(n => n.trim());
+    if (nameArr.length > 2) {
+      return `${nameArr.slice(0, 2).join(', ')} & ${nameArr.length - 2} more`;
+    }
+    return nameStr;
   };
 
   const renderVisitorCard = ({ item }: any) => (
@@ -141,9 +178,9 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
         </TouchableOpacity>
 
         <View style={styles.visitorInfo}>
-          <Text style={styles.visitorName} numberOfLines={1}>{item.name}</Text>
+          {/* 🔥 FIX 1: Applied formatDisplayNames here */}
+          <Text style={styles.visitorName} numberOfLines={1}>{formatDisplayNames(item.name)}</Text>
           <Text style={styles.visitorDetails}>
-            {/* 🔥 UPDATE: Floor field bhi add kiya display mein */}
             {item.tower ? `${item.tower} - ` : ''}{item.floor ? `${item.floor} - ` : ''}Flat {item.flatNo}
           </Text>
           
@@ -158,13 +195,24 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
 
         <View style={styles.actionArea}>
           <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
-            <Text style={styles.statusText}>{item.status === 'Approved' ? 'Inside' : item.status}</Text>
+            <Text style={styles.statusText}>{item.status === 'Entered' ? 'Inside' : item.status}</Text>
           </View>
           <Text style={styles.timeText}>{getDisplayTime(item)}</Text>
         </View>
       </TouchableOpacity>
 
-      {(item.status === 'Approved' || item.status === 'Entered') && (
+      {item.status === 'Approved' && (
+        <TouchableOpacity 
+          style={[styles.quickExitBtn, { backgroundColor: theme.status.resolved }]} 
+          onPress={() => handleEntry(item._id)}
+          disabled={isEntering}
+        >
+          <MaterialCommunityIcons name="login-variant" size={16} color="#FFF" style={{ marginRight: 6 }} />
+          <Text style={styles.quickExitBtnText}>MARK ENTRY</Text>
+        </TouchableOpacity>
+      )}
+
+      {item.status === 'Entered' && (
         <TouchableOpacity 
           style={styles.quickExitBtn} 
           onPress={() => handleExit(item._id)}
@@ -177,7 +225,6 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
     </View>
   );
 
-  // Arrays for filters
   const standardDateFilters = ['Today', 'This Week', 'This Month', 'By Month'];
   const monthFilters = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -190,7 +237,6 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
         </View>
       </View>
 
-      {/* Date Filter (Primary - Inline Expand Logic) IS ON TOP */}
       <View style={{ paddingHorizontal: 20, paddingTop: 15, paddingBottom: 5, backgroundColor: theme.surface }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center' }}>
           
@@ -203,7 +249,6 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
                 <MaterialCommunityIcons name="arrow-left" size={18} color={theme.textMain} />
               </TouchableOpacity>
 
-              {/* Year Selector */}
               <TouchableOpacity onPress={() => setSelectedYear(String(Number(selectedYear) - 1))} style={{ marginRight: 10 }}>
                 <MaterialCommunityIcons name="chevron-left" size={20} color={theme.textMain} />
               </TouchableOpacity>
@@ -258,10 +303,9 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
         </ScrollView>
       </View>
 
-      {/* Status Filter (Secondary) IS BELOW */}
       <View style={styles.filterWrapper}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
-          {['Inside', 'Expected', 'Pending', 'Exited', 'Denied', 'All'].map((filter) => (
+          {['Approved', 'Inside', 'Expected', 'Pending', 'Exited', 'Denied', 'All'].map((filter) => (
             <TouchableOpacity 
               key={filter}
               style={[styles.filterChip, activeFilter === filter && { backgroundColor: theme.primary, borderColor: theme.primary }]}
@@ -273,7 +317,6 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
         </ScrollView>
       </View>
 
-      {/* 🔥 FIX: Data Loading and Infinite Scroll */}
       {isLoading && !isRefetching ? (
         <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 40 }} />
       ) : (
@@ -337,15 +380,22 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
                   <View style={{ flex: 1, marginLeft: 16 }}>
                     <Text style={styles.modalName}>{selectedVisitor.name}</Text>
                     <View style={[styles.statusBadge, { backgroundColor: getStatusColor(selectedVisitor.status), alignSelf: 'flex-start', marginTop: 4 }]}>
-                      <Text style={styles.statusText}>{selectedVisitor.status}</Text>
+                      <Text style={styles.statusText}>{selectedVisitor.status === 'Entered' ? 'Inside' : selectedVisitor.status}</Text>
                     </View>
                   </View>
                 </View>
 
                 <View style={styles.detailsGrid}>
+                  {/* 🔥 FIX 2: Added Purpose Block to Modal UI */}
+                  {selectedVisitor.purpose ? (
+                    <View style={[styles.detailItem, { width: '100%' }]}>
+                      <Text style={styles.detailLabel}>Purpose of Visit</Text>
+                      <Text style={styles.detailValue}>{selectedVisitor.purpose}</Text>
+                    </View>
+                  ) : null}
+
                   <View style={styles.detailItem}>
                     <Text style={styles.detailLabel}>Destination</Text>
-                    {/* 🔥 UPDATE: Floor field bhi add kiya destination mein */}
                     <Text style={styles.detailValue}>{selectedVisitor.tower ? `${selectedVisitor.tower} - ` : ''}{selectedVisitor.floor ? `${selectedVisitor.floor} - ` : ''}Flat {selectedVisitor.flatNo}</Text>
                   </View>
                   <View style={styles.detailItem}>
@@ -382,7 +432,24 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
                   )}
                 </View>
 
-                {(selectedVisitor.status === 'Approved' || selectedVisitor.status === 'Entered') && (
+                {selectedVisitor.status === 'Approved' && (
+                  <TouchableOpacity 
+                    style={[styles.modalExitBtn, { backgroundColor: theme.status.resolved }]} 
+                    onPress={() => handleEntry(selectedVisitor._id)}
+                    disabled={isEntering}
+                  >
+                    {isEntering ? (
+                      <ActivityIndicator color="#FFF" />
+                    ) : (
+                      <>
+                        <MaterialCommunityIcons name="login-variant" size={20} color="#FFF" style={{ marginRight: 8 }} />
+                        <Text style={styles.modalExitBtnText}>ALLOW ENTRY (MARK INSIDE)</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                )}
+
+                {selectedVisitor.status === 'Entered' && (
                   <TouchableOpacity 
                     style={styles.modalExitBtn} 
                     onPress={() => handleExit(selectedVisitor._id)}
@@ -418,7 +485,6 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
         </View>
       </Modal>
 
-      {/* FULL SCREEN IMAGE MODAL */}
       <Modal visible={!!fullScreenImage} transparent={true} animationType="fade" onRequestClose={() => setFullScreenImage(null)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }}>
           <TouchableOpacity style={{ position: 'absolute', top: 40, right: 20, zIndex: 1 }} onPress={() => setFullScreenImage(null)}>
@@ -432,7 +498,6 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
         </SafeAreaView>
       </Modal>
 
-      {/* PASSCODE ENTRY MODAL */}
       <Modal visible={passcodeModalVisible} transparent animationType="fade" onRequestClose={() => { setPasscodeModalVisible(false); setPasscode(''); }}>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { minHeight: 'auto', paddingBottom: 30 }]}>
@@ -486,6 +551,61 @@ const SecurityDashboardScreen = ({ navigation }: any) => {
         </View>
       </Modal>
 
+      {/* 🔥 BLOCKING ATTENDANCE MODAL (Updated) */}
+      <Modal 
+        visible={!isLoadingDuty && hasCheckedIn !== true} 
+        transparent={true} 
+        animationType="fade"
+      >
+        <View style={styles.modalOverlayBg}>
+          <View style={styles.dutyModalCard}>
+            <View style={styles.iconCircle}>
+              <MaterialCommunityIcons name="clock-alert-outline" size={70} color={theme.primary} />
+            </View>
+            <Text style={styles.dutyModalTitle}>Duty Not Started</Text>
+            
+            <Text style={styles.dutyModalSubtitle}>
+              Please mark your attendance to view active visitors and start your shift.
+            </Text>
+
+            {/* 🔥 NAYA: Shift timings display */}
+            <View style={styles.shiftInfoBox}>
+              <MaterialCommunityIcons name="clock-time-four-outline" size={16} color={theme.primary} style={{ marginRight: 6 }} />
+              <Text style={styles.shiftInfoText}>
+                Shift: {userData?.shiftStart || 'N/A'} - {userData?.shiftEnd || 'N/A'}
+              </Text>
+            </View>
+            
+            <TouchableOpacity 
+              style={styles.startDutyBtn} 
+              activeOpacity={0.8}
+              onPress={() => toggleDuty('CHECK_IN')}
+              disabled={isTogglingDuty}
+            >
+              {isTogglingDuty ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <>
+                  <MaterialCommunityIcons name="login-variant" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
+                  <Text style={styles.startDutyText}>START MY DUTY</Text>
+                </>
+              )}
+            </TouchableOpacity>
+
+            {/* 🔥 NAYA: Logout Button on Blocking Modal */}
+            <TouchableOpacity 
+              style={styles.logoutModalBtn} 
+              activeOpacity={0.8} 
+              onPress={handleLogout}
+            >
+              <MaterialCommunityIcons name="logout" size={20} color="#EF4444" style={{ marginRight: 6 }} />
+              <Text style={styles.logoutModalText}>Logout</Text>
+            </TouchableOpacity>
+
+          </View>
+        </View>
+      </Modal>
+
     </SafeAreaView>
   );
 };
@@ -518,7 +638,7 @@ const getStyles = (theme: ThemeColors) => StyleSheet.create({
   typeText: { color: theme.textMuted, fontSize: 12, fontWeight: '600', marginLeft: 4, textTransform: 'uppercase' },
   
   actionArea: { alignItems: 'flex-end', justifyContent: 'space-between' },
-  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
+  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1 },
   statusText: { color: '#FFFFFF', fontSize: 10, fontWeight: 'bold', textTransform: 'uppercase' },
   timeText: { fontSize: 10, color: theme.textMuted, fontWeight: '600', marginTop: 8 },
   
@@ -554,6 +674,39 @@ const getStyles = (theme: ThemeColors) => StyleSheet.create({
 
   modalExitBtn: { flexDirection: 'row', backgroundColor: '#EF4444', padding: 18, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
   modalExitBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800', letterSpacing: 1 },
+
+  // 🔥 OVERLAY MODAL STYLES
+  modalOverlayBg: { 
+    flex: 1, 
+    backgroundColor: 'rgba(0,0,0,0.85)', 
+    justifyContent: 'center', 
+    alignItems: 'center',
+    padding: 20 
+  },
+  dutyModalCard: { 
+    backgroundColor: theme.surface, 
+    padding: 30, 
+    borderRadius: 24, 
+    alignItems: 'center',
+    width: '100%',
+    elevation: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20
+  },
+  iconCircle: { width: 100, height: 100, borderRadius: 50, backgroundColor: theme.primaryLight, alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
+  dutyModalTitle: { fontSize: 26, fontWeight: '900', color: theme.textMain, marginBottom: 10 },
+  dutyModalSubtitle: { fontSize: 14, color: theme.textMuted, textAlign: 'center', lineHeight: 22, marginBottom: 20, paddingHorizontal: 10 },
+  
+  shiftInfoBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.primaryLight, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 12, marginBottom: 24 },
+  shiftInfoText: { fontSize: 13, color: theme.primary, fontWeight: 'bold' },
+
+  startDutyBtn: { flexDirection: 'row', backgroundColor: theme.primary, width: '100%', paddingVertical: 18, borderRadius: 12, alignItems: 'center', justifyContent: 'center', elevation: 4, shadowColor: theme.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8 },
+  startDutyText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', letterSpacing: 1 },
+
+  logoutModalBtn: { flexDirection: 'row', alignItems: 'center', marginTop: 24, padding: 10 },
+  logoutModalText: { color: '#EF4444', fontSize: 15, fontWeight: 'bold' },
 });
 
 export default SecurityDashboardScreen;

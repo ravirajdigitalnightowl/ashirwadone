@@ -1,5 +1,5 @@
-import React, { useContext } from 'react';
-import { View, Text, SafeAreaView, TouchableOpacity, ScrollView, Switch, Alert } from 'react-native';
+import React, { useContext, useState } from 'react';
+import { View, Text, SafeAreaView, TouchableOpacity, ScrollView, Switch, Alert, ActivityIndicator } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { getStyles } from './styles';
 import { ThemeContext } from '../../../context/ThemeContext';
@@ -11,8 +11,18 @@ const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
   const { logout, userData } = useContext(AuthContext);
 
-  const handleLogout = () => {
-    logout();
+  // 🔥 NAYA: Loading state for logout
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  // 🔥 UPDATE: Async function banaya taaki API call ka wait kare aur loading dikhaye
+  const handleLogout = async () => {
+    setIsLoggingOut(true);
+    try {
+      await logout();
+    } catch (error) {
+      console.log('Logout error', error);
+      setIsLoggingOut(false);
+    }
   };
 
   const getInitials = (name: string) => {
@@ -114,12 +124,24 @@ const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             <MaterialCommunityIcons name="chevron-right" size={24} color={theme.iconMuted} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.menuItem} activeOpacity={0.7} onPress={handleLogout}>
+          {/* 🔥 UPDATE: Logout Button with Loading Indicator */}
+          <TouchableOpacity 
+            style={styles.menuItem} 
+            activeOpacity={0.7} 
+            onPress={handleLogout}
+            disabled={isLoggingOut} // Loading ke time disable kar diya
+          >
             <View style={styles.menuItemLeft}>
               <View style={[styles.menuIcon, styles.logoutIconBg]}>
-                <MaterialCommunityIcons name="logout" size={22} color="#EF4444" />
+                {isLoggingOut ? (
+                  <ActivityIndicator size="small" color="#EF4444" />
+                ) : (
+                  <MaterialCommunityIcons name="logout" size={22} color="#EF4444" />
+                )}
               </View>
-              <Text style={[styles.menuText, styles.logoutText]}>Logout</Text>
+              <Text style={[styles.menuText, styles.logoutText]}>
+                {isLoggingOut ? 'Logging out...' : 'Logout'}
+              </Text>
             </View>
           </TouchableOpacity>
         </View>

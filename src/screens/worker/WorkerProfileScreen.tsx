@@ -1,34 +1,53 @@
-import React, { useContext, useState, useEffect } from 'react';
-import { View, Text, SafeAreaView, TouchableOpacity, Switch, StyleSheet, Platform, ScrollView, Alert, Image } from 'react-native';
+import React, { useContext } from 'react';
+import { View, Text, SafeAreaView, TouchableOpacity, Switch, StyleSheet, Platform, ScrollView, Alert, Image, ActivityIndicator } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { ThemeContext } from '../../context/ThemeContext';
 import { ThemeColors } from '../../theme/colors';
 import { AuthContext } from '../../context/AuthContext';
 
-import { useToggleDuty } from '../../hooks/useWorker';
+import { useToggleDuty, useTodayDutyStatus } from '../../hooks/useWorker';
 
 const WorkerProfileScreen = ({ navigation }: any) => {
   const { theme, isDarkMode, toggleTheme } = useContext(ThemeContext);
   const styles = getStyles(theme);
-  
+
   const { logout, userData } = useContext(AuthContext);
-  const { mutate: toggleDuty } = useToggleDuty();
-  
-  const [isOnDuty, setIsOnDuty] = useState(false); // Default false, will update from userData
 
-  useEffect(() => {
-    if (userData && 'isOnDuty' in userData) {
-      setIsOnDuty(userData.isOnDuty as boolean);
-    }
-  }, [userData]);
+  const { data: dutyData, isLoading: isLoadingDuty } = useTodayDutyStatus();
+  const { mutate: toggleDuty, isPending: isTogglingDuty } = useToggleDuty();
 
-  const handleToggleDuty = (newValue: boolean) => {
-    setIsOnDuty(newValue);
-    toggleDuty(); // Backend attendance track karega
+  const hasCheckedIn = dutyData?.hasCheckedIn;
+  const checkOutTime = dutyData?.data?.checkOutTime;
+
+  const isOnDuty = hasCheckedIn && !checkOutTime; 
+  const isShiftCompleted = hasCheckedIn && !!checkOutTime; 
+
+  const [isLoggingOut, setIsLoggingOut] = React.useState(false);
+
+  const handleEndDuty = () => {
+    Alert.alert(
+      'End Duty',
+      'Are you sure you want to end your duty for today?\nCheck your shift timings to avoid a half-day mark.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { 
+          text: 'End Duty', 
+          style: 'destructive', 
+          onPress: () => {
+            toggleDuty('CHECK_OUT'); 
+          } 
+        }
+      ]
+    );
   };
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    setIsLoggingOut(true);
+    try {
+      await logout();
+    } catch (error) {
+      setIsLoggingOut(false);
+    }
   };
 
   const handleHelpPress = () => {
@@ -47,7 +66,6 @@ const WorkerProfileScreen = ({ navigation }: any) => {
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
         <View style={styles.profileSection}>
-          {/* 🔥 NAYA: Profile Photo Display (agar backend se photoUrl aaya hai) */}
           <View style={styles.avatarContainer}>
             {userData?.photoUrl ? (
               <Image source={{ uri: userData.photoUrl }} style={styles.avatarImage} />
@@ -55,29 +73,26 @@ const WorkerProfileScreen = ({ navigation }: any) => {
               <MaterialCommunityIcons name="account-hard-hat" size={50} color={theme.surface} />
             )}
           </View>
-          
+
           <Text style={styles.userName}>{userData?.name || 'Staff Worker'}</Text>
-          
-          {/* 🔥 NAYA: Dynamic Society Name Display */}
+
           {userData?.societyId?.name && (
             <Text style={styles.societyNameText}>{userData.societyId.name}</Text>
           )}
 
           <View style={styles.deptBadge}>
-            {/* 🔥 UPDATE: Designation bhi yahan dikhega */}
             <Text style={styles.deptText}>
               {userData?.designation ? `${userData.designation} • ` : ''}{userData?.department || 'Operations'} Department
             </Text>
           </View>
-          
-          {/* 🔥 NAYA: Shift Timings Display */}
+
           {(userData?.shiftStart || userData?.shiftEnd) && (
             <View style={styles.shiftBadge}>
               <MaterialCommunityIcons name="clock-outline" size={14} color={theme.primary} />
               <Text style={styles.shiftText}>Shift: {userData.shiftStart || 'N/A'} - {userData.shiftEnd || 'N/A'}</Text>
             </View>
           )}
-          
+
           <View style={styles.contactInfo}>
             <View style={styles.contactRow}>
               <MaterialCommunityIcons name="phone-outline" size={16} color={theme.textMuted} />
@@ -93,17 +108,49 @@ const WorkerProfileScreen = ({ navigation }: any) => {
         </View>
 
         <View style={styles.menuContainer}>
-          <View style={styles.menuItem}>
-            <View style={styles.menuItemLeft}>
-              <View style={[styles.menuIcon, { backgroundColor: isOnDuty ? theme.status.resolved + '20' : theme.status.pending + '20' }]}>
-                <MaterialCommunityIcons name="power" size={22} color={isOnDuty ? theme.status.resolved : theme.status.pending} />
+
+          {/* DUTY CARD */}
+          <View style={[styles.dutyCard, isOnDuty ? { borderColor: theme.status.resolved + '40', borderWidth: 1 } : { borderColor: theme.border, borderWidth: 1 }]}>
+            <View style={styles.dutyInfo}>
+              <View style={[styles.menuIcon, { backgroundColor: isOnDuty ? theme.status.resolved + '20' : theme.background }]}>
+                <MaterialCommunityIcons 
+                  name={isOnDuty ? "clock-check-outline" : "account-off-outline"} 
+                  size={24} 
+                  color={isOnDuty ? theme.status.resolved : theme.textMuted} 
+                />
               </View>
               <View>
                 <Text style={styles.menuText}>Duty Status</Text>
-                <Text style={styles.statusSubText}>{isOnDuty ? 'Receiving tickets' : 'Currently off duty'}</Text>
+                <Text style={styles.statusSubText}>
+                  {isLoadingDuty ? 'Loading...' : isOnDuty ? 'Active • Receiving Tasks' : isShiftCompleted ? 'Duty Ended For Today' : 'Not Started Yet'}
+                </Text>
               </View>
             </View>
-            <Switch value={isOnDuty} onValueChange={handleToggleDuty} trackColor={{ false: theme.border, true: theme.status.resolved }} thumbColor={theme.surface} />
+
+            {isLoadingDuty ? (
+              <ActivityIndicator color={theme.primary} style={{ padding: 14 }} />
+            ) : isOnDuty ? (
+              <TouchableOpacity 
+                style={[styles.endDutyBtn, isTogglingDuty && { opacity: 0.7 }]} 
+                activeOpacity={0.8} 
+                onPress={handleEndDuty}
+                disabled={isTogglingDuty}
+              >
+                {isTogglingDuty ? (
+                  <ActivityIndicator color="#FFF" />
+                ) : (
+                  <>
+                    <MaterialCommunityIcons name="logout-variant" size={20} color="#FFF" style={{ marginRight: 8 }} />
+                    <Text style={styles.endDutyBtnText}>END DUTY (CHECK-OUT)</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            ) : isShiftCompleted ? (
+              <View style={styles.completedBadge}>
+                <MaterialCommunityIcons name="check-all" size={20} color={theme.status.resolved} style={{ marginRight: 6 }} />
+                <Text style={styles.completedBadgeText}>Shift Completed</Text>
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.menuItem}>
@@ -126,12 +173,23 @@ const WorkerProfileScreen = ({ navigation }: any) => {
             <MaterialCommunityIcons name="chevron-right" size={24} color={theme.iconMuted} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.menuItem} activeOpacity={0.7} onPress={handleLogout}>
+          <TouchableOpacity 
+            style={[styles.menuItem, isLoggingOut && { opacity: 0.7 }]} 
+            activeOpacity={0.7} 
+            onPress={handleLogout}
+            disabled={isLoggingOut}
+          >
             <View style={styles.menuItemLeft}>
               <View style={[styles.menuIcon, { backgroundColor: '#FEE2E2' }]}>
-                <MaterialCommunityIcons name="logout" size={22} color="#EF4444" />
+                {isLoggingOut ? (
+                  <ActivityIndicator size="small" color="#EF4444" />
+                ) : (
+                  <MaterialCommunityIcons name="logout" size={22} color="#EF4444" />
+                )}
               </View>
-              <Text style={[styles.menuText, { color: '#EF4444' }]}>Logout</Text>
+              <Text style={[styles.menuText, { color: '#EF4444' }]}>
+                {isLoggingOut ? 'Logging out...' : 'Logout'}
+              </Text>
             </View>
           </TouchableOpacity>
         </View>
@@ -144,25 +202,33 @@ const getStyles = (theme: ThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background },
   header: { padding: 24, paddingTop: Platform.OS === 'ios' ? 20 : 40, backgroundColor: theme.surface, borderBottomWidth: 1, borderBottomColor: theme.border },
   headerTitle: { fontSize: 28, fontWeight: '800', color: theme.textMain },
-  
+
   profileSection: { alignItems: 'center', paddingVertical: 30, backgroundColor: theme.surface, borderBottomWidth: 1, borderBottomColor: theme.border, marginBottom: 20 },
   avatarContainer: { width: 90, height: 90, borderRadius: 45, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center', marginBottom: 16, elevation: 4, overflow: 'hidden' },
   avatarImage: { width: '100%', height: '100%', borderRadius: 45 },
   userName: { fontSize: 24, fontWeight: '700', color: theme.textMain, marginBottom: 6 },
-  
-  // 🔥 NAYA: Society Name & Shift Badge Styles
+
   societyNameText: { fontSize: 14, color: theme.textMuted, marginBottom: 10, fontWeight: '500' },
   shiftBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.primaryLight, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, marginBottom: 10 },
   shiftText: { color: theme.primary, fontSize: 12, fontWeight: 'bold', marginLeft: 4 },
 
   deptBadge: { backgroundColor: theme.primaryLight, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, marginBottom: 10 },
   deptText: { color: theme.primary, fontSize: 12, fontWeight: 'bold', textTransform: 'uppercase' },
-  
+
   contactInfo: { marginTop: 16, alignItems: 'center' },
   contactRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   contactText: { fontSize: 14, color: theme.textMuted, marginLeft: 8, fontWeight: '500' },
 
   menuContainer: { paddingHorizontal: 20 },
+
+  dutyCard: { backgroundColor: theme.surface, padding: 18, borderRadius: 16, marginBottom: 12, elevation: 1 },
+  dutyInfo: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
+  endDutyBtn: { flexDirection: 'row', backgroundColor: '#EF4444', paddingVertical: 14, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  endDutyBtnText: { color: '#FFF', fontSize: 15, fontWeight: 'bold', letterSpacing: 0.5 },
+
+  completedBadge: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 14, backgroundColor: theme.status.resolved + '15', borderRadius: 12, borderWidth: 1, borderColor: theme.status.resolved + '40' },
+  completedBadgeText: { color: theme.status.resolved, fontSize: 15, fontWeight: 'bold' },
+
   menuItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: theme.surface, padding: 16, borderRadius: 16, marginBottom: 12, elevation: 1 },
   menuItemLeft: { flexDirection: 'row', alignItems: 'center' },
   menuIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: theme.primaryLight, alignItems: 'center', justifyContent: 'center', marginRight: 16 },

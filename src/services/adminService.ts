@@ -1,4 +1,4 @@
-// src/services/adminService.ts
+// // src/services/adminService.ts
 import api from './api';
 
 export const adminService = {
@@ -33,10 +33,13 @@ export const adminService = {
   },
 
   // --- ATTENDANCE MANAGEMENT (🔥 NEW SAAS FEATURE) ---
-  getAttendanceReport: async ({ date, month, year, pageParam = 1, limit = 10 }: any) => {
+  getAttendanceReport: async ({ date, month, year, workerId, pageParam = 1, limit = 10 }: any) => {
     let url = `/admin/attendance?page=${pageParam}&limit=${limit}`;
     if (date) url += `&date=${date}`;
     else if (month && year) url += `&month=${month}&year=${year}`;
+    
+    // 🔥 NAYA: workerId query param append kar rahe hain
+    if (workerId) url += `&workerId=${workerId}`;
     
     const response = await api.get(url);
     return response.data;

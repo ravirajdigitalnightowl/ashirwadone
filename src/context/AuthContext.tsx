@@ -27,6 +27,7 @@ export interface UserData {
   phone: string;
   role: UserRole;
   societyId?: SocietyData; // Populated from backend
+  designation?: string;
   
   // Resident fields
   tower?: string;

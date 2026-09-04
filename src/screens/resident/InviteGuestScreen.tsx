@@ -130,7 +130,7 @@ const InviteGuestScreen = ({ navigation }: any) => {
               style={styles.input}
               placeholder={
                 field === 'purpose' ? 'Purpose of visit (Optional)' :
-                field === 'phone' ? 'Phone Number (Optional)' : 'Vehicle No (Optional)'
+                field === 'phone' ? 'Phone Number' : 'Vehicle No (Optional)'
               }
               placeholderTextColor={theme.textMuted}
               keyboardType={field === 'phone' ? 'phone-pad' : 'default'}

@@ -1,8 +1,9 @@
-// src/screens/admin/AddWorkerScreen.tsx
+// // src/screens/admin/AddWorkerScreen.tsx
 import React, { useState, useContext } from 'react';
 import { View, Text, SafeAreaView, ScrollView, TouchableOpacity, TextInput, StyleSheet, Platform, Alert, KeyboardAvoidingView, ActivityIndicator, Image } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import { launchCamera, ImageLibraryOptions } from 'react-native-image-picker'; 
+// 🔥 UPDATE: Changed ImageLibraryOptions to CameraOptions
+import { launchCamera, CameraOptions } from 'react-native-image-picker'; 
 import { ThemeContext } from '../../context/ThemeContext';
 import { ThemeColors } from '../../theme/colors';
 
@@ -29,7 +30,8 @@ const AddWorkerScreen = ({ navigation }: any) => {
 
   // 🔥 NAYA: Handle Camera Capture
   const handleTakePhoto = () => {
-    const options: ImageLibraryOptions = { mediaType: 'photo', quality: 0.6, cameraType: 'back' };
+    // 🔥 UPDATE: Fixed the type to CameraOptions
+    const options: CameraOptions = { mediaType: 'photo', quality: 0.6, cameraType: 'back' };
     launchCamera(options, (response) => {
       if (response.didCancel) return;
       if (response.errorCode) {
@@ -149,7 +151,7 @@ const AddWorkerScreen = ({ navigation }: any) => {
               <MaterialCommunityIcons name="email-outline" size={20} color={theme.iconMuted} style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
-                placeholder="Email Address (Optional)"
+                placeholder="Email Address"
                 placeholderTextColor={theme.textMuted}
                 keyboardType="email-address"
                 autoCapitalize="none"

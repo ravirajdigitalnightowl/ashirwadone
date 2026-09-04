@@ -1,5 +1,5 @@
-import React, { useContext } from 'react';
-import { View, Text, SafeAreaView, TouchableOpacity, ScrollView, Switch, StyleSheet, Platform } from 'react-native';
+import React, { useContext, useState } from 'react';
+import { View, Text, SafeAreaView, TouchableOpacity, ScrollView, Switch, StyleSheet, Platform, ActivityIndicator } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { ThemeContext } from '../../context/ThemeContext';
 import { ThemeColors } from '../../theme/colors';
@@ -11,25 +11,42 @@ interface AdminProfileProps {
 
 const AdminProfileScreen: React.FC<AdminProfileProps> = ({ navigation }) => {
   const { theme, isDarkMode, toggleTheme } = useContext(ThemeContext);
-  
   const { logout, userData } = useContext(AuthContext); 
   const styles = getStyles(theme);
 
-  const handleLogout = () => {
-    logout(); 
+  // 🔥 NAYA: Loading state for logout
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  // 🔥 UPDATE: Async function banaya taaki API call ka wait kare
+  const handleLogout = async () => {
+    setIsLoggingOut(true);
+    try {
+      await logout(); 
+    } catch (error) {
+      console.log('Logout error', error);
+      setIsLoggingOut(false);
+    }
   };
 
-  const MenuItem = ({ icon, title, isSwitch, value, onToggle, onPress, danger }: any) => (
+  // 🔥 UPDATE: isLoading prop add kiya MenuItem mein
+  const MenuItem = ({ icon, title, isSwitch, value, onToggle, onPress, danger, isLoading }: any) => (
     <TouchableOpacity 
       style={styles.menuItem} 
       activeOpacity={isSwitch ? 1 : 0.7}
       onPress={onPress}
+      disabled={isLoading} // Loading ke time spam clicks roko
     >
       <View style={styles.menuItemLeft}>
         <View style={[styles.menuIcon, danger && styles.logoutIconBg]}>
-          <MaterialCommunityIcons name={icon} size={22} color={danger ? '#EF4444' : theme.primary} />
+          {isLoading ? (
+            <ActivityIndicator size="small" color={danger ? '#EF4444' : theme.primary} />
+          ) : (
+            <MaterialCommunityIcons name={icon} size={22} color={danger ? '#EF4444' : theme.primary} />
+          )}
         </View>
-        <Text style={[styles.menuText, danger && styles.logoutText]}>{title}</Text>
+        <Text style={[styles.menuText, danger && styles.logoutText]}>
+          {isLoading ? 'Logging out...' : title}
+        </Text>
       </View>
       
       {isSwitch ? (
@@ -40,7 +57,7 @@ const AdminProfileScreen: React.FC<AdminProfileProps> = ({ navigation }) => {
           thumbColor={theme.surface}
         />
       ) : (
-        <MaterialCommunityIcons name="chevron-right" size={24} color={theme.iconMuted} />
+        !isLoading && <MaterialCommunityIcons name="chevron-right" size={24} color={theme.iconMuted} />
       )}
     </TouchableOpacity>
   );
@@ -94,11 +111,14 @@ const AdminProfileScreen: React.FC<AdminProfileProps> = ({ navigation }) => {
           
           {/* 🔥 NAYA: Society Management Section */}
           <Text style={styles.sectionTitle}>Society Management</Text>
-          <MenuItem 
+          
+          {/* Society Branding currently hidden as requested */}
+          {/* <MenuItem 
             icon="palette-outline" 
             title="Society Branding" 
             onPress={() => navigation.navigate('SocietyBrandingScreen')} 
-          />
+          /> */}
+          
           <MenuItem 
             icon="bullhorn-outline" 
             title="Notice Board" 
@@ -122,7 +142,14 @@ const AdminProfileScreen: React.FC<AdminProfileProps> = ({ navigation }) => {
 
           <Text style={styles.sectionTitle}>Account</Text>
 
-          <MenuItem icon="logout" title="Logout" danger onPress={handleLogout} />
+          {/* 🔥 UPDATE: isLoading prop pass kiya gaya hai */}
+          <MenuItem 
+            icon="logout" 
+            title="Logout" 
+            danger 
+            onPress={handleLogout} 
+            isLoading={isLoggingOut} 
+          />
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -150,7 +177,6 @@ const getStyles = (theme: ThemeColors) => StyleSheet.create({
     borderWidth: 2, borderColor: theme.primary
   },
   userName: { fontSize: 24, fontWeight: '700', color: theme.textMain, marginBottom: 4 },
-  // 🔥 NAYA: Society Name Style
   societyNameText: { 
     fontSize: 14, 
     color: theme.textMuted, 
@@ -160,7 +186,6 @@ const getStyles = (theme: ThemeColors) => StyleSheet.create({
   roleBadge: { backgroundColor: theme.primaryLight, paddingHorizontal: 16, paddingVertical: 6, borderRadius: 20, marginBottom: 20 },
   roleText: { color: theme.primary, fontSize: 12, fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 1 },
   
-  // 🔥 NEW STYLES: Beautiful Contact Info Card
   contactCard: {
     width: '85%',
     backgroundColor: theme.background, 

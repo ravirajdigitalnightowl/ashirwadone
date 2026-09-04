@@ -1,278 +1,325 @@
-import React, { useRef, useEffect, useCallback, useContext, useState } from 'react';
-import { View, Text, SafeAreaView, FlatList, TouchableOpacity, Animated, StatusBar, ActivityIndicator, RefreshControl, StyleSheet, Platform, ScrollView } from 'react-native';
+import React, { useMemo, useContext, useEffect, useState, useCallback } from 'react';
+import { View, Text, SafeAreaView, TouchableOpacity, ScrollView, StatusBar, RefreshControl, ActivityIndicator } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import { getStyles } from './styles'; 
+import Animated, { FadeInDown, FadeInRight, withRepeat, withTiming, useSharedValue, useAnimatedStyle, withSequence } from 'react-native-reanimated';
 import { ThemeContext } from '../../../context/ThemeContext';
-import { ThemeColors } from '../../../theme/colors';
+import { AuthContext } from '../../../context/AuthContext';
+import { getStyles } from './styles';
 
-// Real Hook Import
-import { useMyTickets } from '../../../hooks/useResident';
+// 🔥 BACKEND HOOKS IMPORTS
+import { useMyTickets, useAllPosts } from '../../../hooks/useResident';
+import { useMyVisitors, useRespondToEntry } from '../../../hooks/useVisitor'; 
 
 // ==========================================
-// RESIDENT HOME SCREEN & COMPLAINT CARD
+// SKELETON LOADER COMPONENT
 // ==========================================
-
-interface ComplaintCardProps {
-  item: any; 
-  index: number;
-  theme: ThemeColors;
-  styles: any;
-  onPress: () => void; 
-}
-
-const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
-
-const ComplaintCard: React.FC<ComplaintCardProps> = React.memo(({ item, index, theme, styles, onPress }) => {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(20)).current;
+const SkeletonCard = ({ theme, styles }: any) => {
+  const opacity = useSharedValue(0.4);
 
   useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 500, delay: index * 100, useNativeDriver: true }),
-      Animated.spring(translateY, { toValue: 0, friction: 6, delay: index * 100, useNativeDriver: true })
-    ]).start();
-  }, [fadeAnim, translateY, index]);
+    opacity.value = withRepeat(
+      withSequence(withTiming(0.8, { duration: 800 }), withTiming(0.4, { duration: 800 })),
+      -1,
+      true
+    );
+  }, []);
 
-  const statusColor = 
-    item.status === 'Pending' ? theme.status.pending : 
-    item.status === 'Resolved' ? theme.status.resolved : 
-    theme.status.inProgress;
-
-  const getIcon = (category: string) => {
-    if (category?.toLowerCase().includes('plumb')) return 'pipe-leak';
-    if (category?.toLowerCase().includes('elect')) return 'lightning-bolt';
-    return 'tools';
-  };
+  const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
 
   return (
-    <AnimatedTouchable 
-      activeOpacity={0.8} 
-      onPress={onPress} 
-      style={[styles.card, { opacity: fadeAnim, transform: [{ translateY }] }]}
-    >
-      <View style={styles.cardHeader}>
-        <View style={styles.categoryContainer}>
-          <MaterialCommunityIcons name={getIcon(item.category)} size={14} color={theme.primary} />
-          <Text style={styles.categoryText}>{item.category}</Text>
-        </View>
-        <View style={[styles.statusBadge, { backgroundColor: statusColor }]}>
-          <Text style={styles.statusText}>{item.status}</Text>
-        </View>
-      </View>
-      <Text style={styles.cardTitle}>{item.title}</Text>
-      <View style={styles.footerRow}>
-        <MaterialCommunityIcons name="calendar-clock" size={14} color={theme.iconMuted} />
-        <Text style={styles.date}>
-          {new Date(item.createdAt).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-        </Text>
-      </View>
-    </AnimatedTouchable>
+    <Animated.View style={[styles.skeletonCard, animatedStyle, { backgroundColor: theme.border }]}>
+       <View style={[styles.skeletonLine, { width: '40%', backgroundColor: theme.surface }]} />
+       <View style={[styles.skeletonLine, { width: '80%', backgroundColor: theme.surface, marginTop: 12 }]} />
+    </Animated.View>
   );
-});
+};
 
+// ==========================================
+// HOME SCREEN COMPONENT
+// ==========================================
 const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { theme, isDarkMode } = useContext(ThemeContext);
-  const styles = getStyles(theme);
-  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const styles = useMemo(() => getStyles(theme), [theme]);
+  const { userData } = useContext(AuthContext);
 
-  // 🔥 UPDATE: Filters State
-  const [statusFilter, setStatusFilter] = useState('All');
-  const [dateFilter, setDateFilter] = useState('Today');
-  const [isMonthView, setIsMonthView] = useState(false);
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear().toString());
+  const { data: ticketsData, isLoading: loadingTickets, refetch: refetchTickets } = useMyTickets('All', 'This Month');
+  const { data: postsData, isLoading: loadingPosts, refetch: refetchPosts } = useAllPosts('All');
+  const { data: visitorsData, isLoading: loadingVisitors, refetch: refetchVisitors } = useMyVisitors('Today');
 
-  // React Query Hook (Infinite Query)
-  const { 
-    data, 
-    isLoading, 
-    refetch, 
-    isRefetching,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage
-  } = useMyTickets(
-    statusFilter, 
-    isMonthView ? undefined : dateFilter, 
-    isMonthView ? dateFilter : undefined, 
-    selectedYear
-  );
+  const { mutate: respondToEntry, isPending: isResponding } = useRespondToEntry();
 
-  // 🔥 FIX: Extracting data correctly for Infinite Query
-  const tickets = data?.pages?.flatMap(page => page?.data?.tickets || []) || [];
+  // 🔥 NAYA: Loading aur instant UI update ke liye states
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadingAction, setLoadingAction] = useState<'Approved' | 'Denied' | null>(null);
+  const [hiddenVisitorId, setHiddenVisitorId] = useState<string | null>(null);
 
-  const handleFabPressIn = () => Animated.spring(scaleAnim, { toValue: 0.9, useNativeDriver: true }).start();
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        refetchTickets(),
+        refetchPosts(),
+        refetchVisitors()
+      ]);
+      // Refresh karne par agar hidden state ho toh usey bhi clear kar do
+      setHiddenVisitorId(null);
+    } catch (error) {
+      console.log('Error refreshing home screen:', error);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refetchTickets, refetchPosts, refetchVisitors]);
+
+  // 🔥 2. DATA EXTRACTION & FILTERING
+  const recentTickets = ticketsData?.pages?.flatMap(page => page?.data?.tickets || []).slice(0, 2) || [];
   
-  const handleFabPressOut = () => {
-    Animated.spring(scaleAnim, { toValue: 1, friction: 3, useNativeDriver: true }).start();
-    navigation.navigate('CreateComplaint');
-  };
+  const allPosts = postsData?.pages?.flatMap(page => page?.data?.posts || []) || [];
+  const activeAlert = allPosts.find(p => p.type === 'Alert');
+  const latestCommunityPosts = allPosts.filter(p => p.type !== 'Alert').slice(0, 2);
 
-  const renderItem = useCallback(
-    ({ item, index }: { item: any; index: number }) => (
-      <ComplaintCard 
-        item={item} 
-        index={index} 
-        theme={theme} 
-        styles={styles} 
-        onPress={() => navigation.navigate('ComplaintDetail', { ticketId: item._id })} 
-      />
-    ),
-    [theme, styles, navigation]
+  const allTodayVisitors = visitorsData?.pages?.flatMap(page => page?.data?.visitors || []) || [];
+  
+  // 🔥 UPDATE: hiddenVisitorId ko ignore karo taaki approve hote hi card gayab ho jaye
+  const activeVisitor = allTodayVisitors.find(v => 
+    (v.status === 'Pending' || v.status === 'Expected') && v._id !== hiddenVisitorId
   );
-
-  // Arrays for filters
-  const standardDateFilters = ['Today', 'This Week', 'This Month', 'By Month'];
-  const monthFilters = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle={isDarkMode ? "light-content" : "dark-content"} backgroundColor={theme.surface} />
+      <StatusBar barStyle={isDarkMode ? "light-content" : "dark-content"} backgroundColor={theme.background} />
       
+      {/* HEADER */}
       <View style={styles.header}>
         <View style={styles.headerTextContainer}>
-          <Text style={styles.title}>My Complaints</Text>
-          <Text style={styles.subtitle}>Track and manage your society issues</Text>
+          <Text style={styles.greeting} numberOfLines={2} adjustsFontSizeToFit>
+            Hello, {userData?.name?.split(' ')[0] || 'Resident'} 👋
+          </Text>
+          <Text style={styles.subtitle}>
+            {userData?.tower ? `Tower ${userData.tower}, ` : ''}Flat {userData?.flatNo || 'Member'}
+          </Text>
         </View>
-      </View>
-
-      {/* Date Filter (Primary - Inline Expand Logic) */}
-      <View style={{ paddingHorizontal: 20, paddingTop: 15, paddingBottom: 5 }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center' }}>
-          
-          {isMonthView ? (
-            <>
-              {/* Back Button to exit Month View */}
-              <TouchableOpacity 
-                style={{
-                  width: 32, height: 32, borderRadius: 16, backgroundColor: theme.surface, 
-                  justifyContent: 'center', alignItems: 'center', marginRight: 10, 
-                  borderWidth: 1, borderColor: theme.border
-                }} 
-                onPress={() => setIsMonthView(false)}
-              >
-                <MaterialCommunityIcons name="arrow-left" size={18} color={theme.textMain} />
-              </TouchableOpacity>
-
-              {/* Year Selector */}
-              <TouchableOpacity onPress={() => setSelectedYear(String(Number(selectedYear) - 1))} style={{ marginRight: 10 }}>
-                <MaterialCommunityIcons name="chevron-left" size={20} color={theme.textMain} />
-              </TouchableOpacity>
-              <Text style={{ fontSize: 14, fontWeight: '800', color: theme.primary, marginRight: 10 }}>{selectedYear}</Text>
-              <TouchableOpacity onPress={() => setSelectedYear(String(Number(selectedYear) + 1))} style={{ marginRight: 10 }}>
-                <MaterialCommunityIcons name="chevron-right" size={20} color={theme.textMain} />
-              </TouchableOpacity>
-
-              {/* Months List */}
-              {monthFilters.map((month) => (
-                <TouchableOpacity 
-                  key={month}
-                  style={{
-                    paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8, marginRight: 10,
-                    backgroundColor: dateFilter === month ? theme.primary + '20' : 'transparent', 
-                    borderWidth: 1, borderColor: dateFilter === month ? theme.primary : theme.border
-                  }}
-                  onPress={() => setDateFilter(month)}
-                >
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: dateFilter === month ? theme.primary : theme.textMuted }}>
-                    {month}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </>
-          ) : (
-            <>
-              {/* Standard Filters List */}
-              {standardDateFilters.map((range) => (
-                <TouchableOpacity 
-                  key={range}
-                  style={{
-                    paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8, marginRight: 10,
-                    backgroundColor: (dateFilter === range || (range === 'By Month' && monthFilters.includes(dateFilter))) ? theme.primary + '20' : 'transparent', 
-                    borderWidth: 1, borderColor: (dateFilter === range || (range === 'By Month' && monthFilters.includes(dateFilter))) ? theme.primary : theme.border
-                  }}
-                  onPress={() => { 
-                    if (range === 'By Month') {
-                      setIsMonthView(true);
-                      setDateFilter(monthFilters[new Date().getMonth()]); // Default to current month
-                    } else {
-                      setDateFilter(range);
-                    }
-                  }}
-                >
-                  <Text style={{ 
-                    fontSize: 12, 
-                    fontWeight: '700', 
-                    color: (dateFilter === range || (range === 'By Month' && monthFilters.includes(dateFilter))) ? theme.primary : theme.textMuted 
-                  }}>
-                    {range === 'By Month' && monthFilters.includes(dateFilter) ? dateFilter : range}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </>
-          )}
-        </ScrollView>
-      </View>
-
-      {/* Status Filter (Secondary) */}
-      <View style={{ paddingHorizontal: 20, paddingBottom: 15 }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {['All', 'Pending', 'In-Progress', 'Resolved'].map((status) => (
-            <TouchableOpacity 
-              key={status}
-              style={{
-                paddingVertical: 6, paddingHorizontal: 16, borderRadius: 20, marginRight: 8,
-                backgroundColor: statusFilter === status ? theme.primary : theme.surface,
-                borderWidth: 1, borderColor: statusFilter === status ? theme.primary : theme.border
-              }}
-              onPress={() => setStatusFilter(status)}
-            >
-              <Text style={{ fontSize: 13, fontWeight: '600', color: statusFilter === status ? '#FFF' : theme.textMuted }}>
-                {status}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
-
-      {/* 🔥 UPDATE: FlatList with Infinite Scroll */}
-      {isLoading && !isRefetching ? (
-        <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 40 }} />
-      ) : (
-        <FlatList
-          data={tickets}
-          keyExtractor={(item) => item._id}
-          renderItem={renderItem}
-          contentContainerStyle={styles.listContainer}
-          showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={theme.primary} />}
-          ListEmptyComponent={<Text style={{ textAlign: 'center', color: theme.textMuted, marginTop: 40 }}>No complaints found.</Text>}
-          // Infinite Scroll Props
-          onEndReached={() => {
-            if (hasNextPage && !isFetchingNextPage) {
-              fetchNextPage();
-            }
-          }}
-          onEndReachedThreshold={0.5}
-          ListFooterComponent={
-            isFetchingNextPage ? (
-              <ActivityIndicator color={theme.primary} style={{ marginVertical: 20 }} />
-            ) : null
-          }
-        />
-      )}
-
-      <Animated.View style={[styles.fab, { transform: [{ scale: scaleAnim }] }]}>
-        <TouchableOpacity 
-          activeOpacity={1} 
-          onPressIn={handleFabPressIn} 
-          onPressOut={handleFabPressOut} 
-          style={styles.fabTouchArea} 
-        >
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <MaterialCommunityIcons name="plus" size={30} color="#FFFFFF" />
-          </View>
+        <TouchableOpacity style={styles.profileBtn} onPress={() => navigation.navigate('ProfileTab')}>
+          <MaterialCommunityIcons name="account-circle-outline" size={32} color={theme.primary} />
         </TouchableOpacity>
-      </Animated.View>
+      </View>
+
+      <ScrollView 
+        contentContainerStyle={styles.scrollContent} 
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl 
+            refreshing={refreshing} 
+            onRefresh={onRefresh} 
+            colors={[theme.primary]} 
+            tintColor={theme.primary} 
+          />
+        }
+      >
+        
+        {/* 🔥 THE "RIGHT NOW" SECTION (Priority Logic) */}
+        {activeVisitor ? (
+          <Animated.View entering={FadeInDown.delay(100).duration(500)} style={styles.activeVisitorCard}>
+            <View style={styles.activeVisitorHeader}>
+              <View style={[styles.pulseDot, { backgroundColor: activeVisitor.status === 'Expected' ? theme.status.pending : '#EF4444' }]} />
+              <Text style={styles.activeVisitorTitle}>
+                {activeVisitor.status === 'Expected' ? 'Guest Expected Today' : 'Visitor at Gate!'}
+              </Text>
+            </View>
+            <Text style={styles.visitorName}>{activeVisitor.name}</Text>
+            <Text style={styles.visitorType}>{activeVisitor.visitorType} • {activeVisitor.vehicleNo || 'No Vehicle'}</Text>
+            
+            {activeVisitor.status === 'Pending' ? (
+              <View style={styles.visitorActionRow}>
+                <TouchableOpacity 
+                  style={[styles.visitorActionBtn, styles.denyBtn]} 
+                  activeOpacity={0.8}
+                  disabled={isResponding}
+                  onPress={() => {
+                    setLoadingAction('Denied');
+                    respondToEntry(
+                      { visitorId: activeVisitor._id, status: 'Denied' },
+                      {
+                        onSuccess: () => {
+                          setHiddenVisitorId(activeVisitor._id); // 🔥 Instantly hide the card
+                          setLoadingAction(null);
+                        },
+                        onError: () => setLoadingAction(null)
+                      }
+                    );
+                  }}
+                >
+                  {/* 🔥 Loading Indicator for Deny Button */}
+                  {loadingAction === 'Denied' ? (
+                    <ActivityIndicator color="#EF4444" size="small" />
+                  ) : (
+                    <>
+                      <MaterialCommunityIcons name="close-circle-outline" size={20} color="#EF4444" />
+                      <Text style={[styles.visitorActionText, { color: '#EF4444' }]}>DENY</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+                
+                <TouchableOpacity 
+                  style={[styles.visitorActionBtn, styles.approveBtn]} 
+                  activeOpacity={0.8}
+                  disabled={isResponding}
+                  onPress={() => {
+                    setLoadingAction('Approved');
+                    respondToEntry(
+                      { visitorId: activeVisitor._id, status: 'Approved' },
+                      {
+                        onSuccess: () => {
+                          setHiddenVisitorId(activeVisitor._id); // 🔥 Instantly hide the card
+                          setLoadingAction(null);
+                        },
+                        onError: () => setLoadingAction(null)
+                      }
+                    );
+                  }}
+                >
+                  {/* 🔥 Loading Indicator for Approve Button */}
+                  {loadingAction === 'Approved' ? (
+                    <ActivityIndicator color="#FFF" size="small" />
+                  ) : (
+                    <>
+                      <MaterialCommunityIcons name="check-circle-outline" size={20} color="#FFF" />
+                      <Text style={[styles.visitorActionText, { color: '#FFF' }]}>APPROVE</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </View>
+            ) : activeVisitor.passcode ? (
+              <View style={styles.passcodeBox}>
+                <Text style={styles.passcodeLabel}>OTP</Text>
+                <Text style={styles.passcodeText}>{activeVisitor.passcode}</Text>
+              </View>
+            ) : null}
+
+          </Animated.View>
+        ) : activeAlert ? (
+          <Animated.View entering={FadeInDown.delay(100).duration(500)}>
+            <TouchableOpacity 
+              style={[styles.alertStrip, { backgroundColor: '#EF444415', borderColor: '#EF444440', alignItems: 'flex-start', paddingVertical: 16 }]}
+              activeOpacity={0.8}
+              onPress={() => navigation.navigate('NoticeBoardScreen')}
+            >
+              <MaterialCommunityIcons name="alert-decagram" size={24} color="#EF4444" style={{ marginTop: 2 }} />
+              <View style={{ marginLeft: 12, flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#EF4444', textTransform: 'uppercase', marginBottom: 4, letterSpacing: 0.5 }}>
+                  Society Alert
+                </Text>
+                <Text style={{ fontSize: 15, color: theme.textMain, fontWeight: '700', lineHeight: 22 }} numberOfLines={2}>
+                  {activeAlert.title}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          </Animated.View>
+        ) : (
+          <Animated.View entering={FadeInDown.delay(100).duration(500)} style={styles.alertStrip}>
+            <MaterialCommunityIcons name="shield-check" size={20} color="#10B981" />
+            <Text style={styles.alertText}>Community is secure. No active alerts.</Text>
+          </Animated.View>
+        )}
+
+        <Text style={styles.sectionTitle}>Quick Actions</Text>
+        <View style={styles.gridContainer}>
+          <TouchableOpacity 
+            style={[styles.actionCard, { width: '100%', marginBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start' }]} 
+            activeOpacity={0.7} 
+            onPress={() => navigation.navigate('InviteGuestScreen')}
+          >
+            <View style={[styles.iconWrapper, { backgroundColor: '#10B98115', marginRight: 16, marginBottom: 0 }]}>
+              <MaterialCommunityIcons name="account-plus" size={28} color="#10B981" />
+            </View>
+            <View>
+              <Text style={[styles.actionTitle, { textAlign: 'left', fontSize: 16 }]}>Pre-Approve Guest</Text>
+              <Text style={{ fontSize: 12, color: theme.textMuted, marginTop: 2 }}>Generate gate pass instantly</Text>
+            </View>
+          </TouchableOpacity>
+
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%' }}>
+            <TouchableOpacity 
+              style={[styles.actionCard, { width: '48%' }]} 
+              activeOpacity={0.7} 
+              onPress={() => navigation.navigate('NoticeBoardScreen')}
+            >
+              <View style={[styles.iconWrapper, { backgroundColor: '#4F46E515' }]}>
+                <MaterialCommunityIcons name="bullhorn" size={28} color="#4F46E5" />
+              </View>
+              <Text style={styles.actionTitle}>Notice Board</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={[styles.actionCard, { width: '48%' }]} 
+              activeOpacity={0.7} 
+              onPress={() => navigation.navigate('CreateComplaint')}
+            >
+              <View style={[styles.iconWrapper, { backgroundColor: '#F59E0B15' }]}>
+                <MaterialCommunityIcons name="tools" size={28} color="#F59E0B" />
+              </View>
+              <Text style={styles.actionTitle}>Raise Complaint</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {latestCommunityPosts.length > 0 && (
+          <View style={{ marginBottom: 24 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Community Updates</Text>
+              <TouchableOpacity onPress={() => navigation.navigate('NoticeBoardScreen')}>
+                <Text style={{ fontSize: 13, color: theme.primary, fontWeight: 'bold' }}>View All</Text>
+              </TouchableOpacity>
+            </View>
+            
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: 20 }}>
+              {latestCommunityPosts.map((post: any, index: number) => (
+                <TouchableOpacity 
+                  key={post._id} 
+                  activeOpacity={0.9} 
+                  onPress={() => navigation.navigate('PostDetailScreen', { post })}
+                >
+                  <Animated.View entering={FadeInRight.delay(index * 150).duration(400)} style={styles.noticeSnippetCard}>
+                    <View style={[styles.noticeBadge, { backgroundColor: theme.primary + '20' }]}>
+                      <Text style={[styles.noticeBadgeText, { color: theme.primary }]}>{post.type}</Text>
+                    </View>
+                    <Text style={styles.noticeSnippetTitle} numberOfLines={1}>{post.title}</Text>
+                    <Text style={styles.noticeSnippetDesc} numberOfLines={2}>{post.description}</Text>
+                  </Animated.View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Recent Complaints</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('MyComplaintsScreen')}>
+            <Text style={{ fontSize: 13, color: theme.primary, fontWeight: 'bold' }}>View All</Text>
+          </TouchableOpacity>
+        </View>
+        
+        {loadingTickets ? (
+          <SkeletonCard theme={theme} styles={styles} />
+        ) : recentTickets.length > 0 ? (
+          recentTickets.map((ticket: any, index: number) => (
+            <TouchableOpacity key={ticket._id} style={styles.ticketSnippet} onPress={() => navigation.navigate('ComplaintDetail', { ticketId: ticket._id })}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.ticketSnippetTitle}>{ticket.title}</Text>
+                <Text style={{ fontSize: 12, color: theme.textMuted }}>{ticket.category}</Text>
+              </View>
+              <View style={[styles.statusBadge, { backgroundColor: ticket.status === 'Resolved' ? theme.status.resolved : ticket.status === 'Pending' ? theme.status.pending : theme.status.inProgress }]}>
+                <Text style={{ color: '#FFF', fontSize: 10, fontWeight: 'bold' }}>{ticket.status}</Text>
+              </View>
+            </TouchableOpacity>
+          ))
+        ) : (
+          <View style={styles.emptyStateCard}>
+             <MaterialCommunityIcons name="clipboard-check-outline" size={32} color={theme.textMuted} />
+             <Text style={styles.emptyStateText}>No active complaints!</Text>
+          </View>
+        )}
+
+      </ScrollView>
     </SafeAreaView>
   );
 };

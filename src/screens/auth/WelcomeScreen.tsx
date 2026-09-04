@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useRef } from 'react';
-import { View, Text, SafeAreaView, TouchableOpacity, StyleSheet, Animated, Dimensions } from 'react-native';
+// 🔥 Image import add kiya gaya hai
+import { View, Text, SafeAreaView, TouchableOpacity, StyleSheet, Animated, Dimensions, Image } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { ThemeContext } from '../../context/ThemeContext';
 import { ThemeColors } from '../../theme/colors';
@@ -28,10 +29,14 @@ const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
       <View style={styles.content}>
         
         <Animated.View style={[styles.logoContainer, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-          <View style={styles.iconCircle}>
-            <MaterialCommunityIcons name="city-variant-outline" size={80} color={theme.primary} />
-          </View>
-          <Text style={styles.title}>Ashirwad Society</Text>
+          {/* 🔥 Premium Logo Updated Here */}
+          <Image 
+            source={require('../../assets/images/ashirwadoneicon.png')} 
+            style={styles.welcomeLogo} 
+            resizeMode="contain" 
+          />
+          {/* 🔥 Naam change karke AshirwadOne kar diya gaya hai */}
+          <Text style={styles.title}>AshirwadOne</Text>
           <Text style={styles.subtitle}>Your smart digital community hub. Connect, report issues, and stay updated with your society.</Text>
         </Animated.View>
 
@@ -76,20 +81,19 @@ const getStyles = (theme: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
     marginBottom: 60
   },
-  iconCircle: { 
-    width: 140, 
-    height: 140, 
-    borderRadius: 70, 
-    backgroundColor: theme.primaryLight, 
-    alignItems: 'center', 
-    justifyContent: 'center', 
+  
+  // 🔥 NAYA STYLE LOGO KE LIYE (purana iconCircle hata diya gaya hai)
+  welcomeLogo: { 
+    width: 360, 
+    height: 120, 
+    borderRadius: 30, 
     marginBottom: 30, 
     shadowColor: theme.primary, 
     shadowOffset: { width: 0, height: 10 }, 
     shadowOpacity: 0.2, 
     shadowRadius: 20, 
-    elevation: 10 
   },
+  
   title: { 
     fontSize: 36, 
     fontWeight: '900', 

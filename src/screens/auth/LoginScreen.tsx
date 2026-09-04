@@ -1,5 +1,6 @@
 import React, { useState, useContext } from 'react';
-import { View, Text, TextInput, TouchableOpacity, SafeAreaView, KeyboardAvoidingView, Platform, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+// 🔥 Image import add kiya gaya hai
+import { View, Text, TextInput, TouchableOpacity, SafeAreaView, KeyboardAvoidingView, Platform, StyleSheet, Alert, ActivityIndicator, Image } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { ThemeContext } from '../../context/ThemeContext';
 import { ThemeColors } from '../../theme/colors';
@@ -21,7 +22,6 @@ const LoginScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const handleLogin = async () => {
     const trimmedEmail = email.toLowerCase().trim();
 
-    // 1. Check karo ki input theek se trim ho raha hai ya nahi
     console.log('--- LOGIN ATTEMPT ---');
     console.log('Email:', trimmedEmail);
     console.log('Password length:', password.length);
@@ -39,11 +39,9 @@ const LoginScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       
       await login(trimmedEmail, password);
       
-      // 2. Agar success hua toh ye log print hoga
       console.log('✅ Login Successful! AuthContext state should update now.');
       
     } catch (error: any) {
-      // 3. Error ki poori kundli yahan print hogi
       console.log('❌ Login Error Caught in Component:');
       console.log('Full Error Object:', error);
       console.log('Error Response Data:', error.response?.data);
@@ -61,9 +59,16 @@ const LoginScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.content}>
         
+        {/* 🔥 Header update kiya gaya hai logo ke sath */}
         <View style={styles.header}>
+          <Image 
+            source={require('../../assets/images/ashirwadoneicon.png')} 
+            style={styles.loginLogo} 
+            resizeMode="contain" 
+          />
           <Text style={styles.title}>Welcome Back</Text>
-          <Text style={styles.subtitle}>Login to Ashirwad Society</Text>
+          {/* 🔥 Naam change karke AshirwadOne kar diya gaya hai */}
+          <Text style={styles.subtitle}>Login to AshirwadOne</Text>
         </View>
 
         <View style={styles.form}>
@@ -122,9 +127,29 @@ const LoginScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 const getStyles = (theme: ThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background },
   content: { flex: 1, padding: 24, justifyContent: 'center' },
-  header: { marginBottom: 40 },
-  title: { fontSize: 32, fontWeight: '800', color: theme.textMain, marginBottom: 8 },
-  subtitle: { fontSize: 16, color: theme.textMuted },
+  
+  // 🔥 HEADER KO CENTER ALIGN KIYA
+  header: { 
+    marginBottom: 40,
+    alignItems: 'center'
+  },
+  
+  // 🔥 NAYA STYLE LOGO KE LIYE
+  loginLogo: {
+    width: 260,
+    height: 100,
+    marginBottom: 16,
+    borderRadius: 22,
+    shadowColor: theme.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+  },
+  
+  // 🔥 Title aur subtitle ko center align kar diya
+  title: { fontSize: 32, fontWeight: '800', color: theme.textMain, marginBottom: 8, textAlign: 'center' },
+  subtitle: { fontSize: 16, color: theme.textMuted, textAlign: 'center' },
+  
   form: { marginBottom: 30 },
   inputContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.surface, borderRadius: 12, borderWidth: 1, borderColor: theme.border, marginBottom: 16, paddingHorizontal: 16 },
   inputIcon: { marginRight: 12 },

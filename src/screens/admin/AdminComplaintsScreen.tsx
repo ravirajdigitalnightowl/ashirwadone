@@ -10,14 +10,15 @@ const AdminComplaintsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
   const { theme, isDarkMode } = useContext(ThemeContext);
   const styles = getStyles(theme);
   
-  // 🔥 UPDATE: Default dateFilter ab 'Today' set kar diya gaya hai
+  // States for Filtering
   const [statusFilter, setStatusFilter] = useState<'All' | 'Pending' | 'In-Progress' | 'Resolved'>('All');
   const [dateFilter, setDateFilter] = useState('Today');
   
-  // Inline Chip toggle ke liye state
+  // Inline Chip toggle & Year state
   const [isMonthView, setIsMonthView] = useState(false);
+  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear().toString()); // 🔥 FIX: Added Year State
 
-  // 🔥 FIX: Extracting Infinite Query properties (fetchNextPage, hasNextPage, etc.)
+  // 🔥 FIX: Correctly mapping parameters based on isMonthView
   const { 
     data: ticketsData, 
     isLoading: loadingTickets, 
@@ -26,12 +27,15 @@ const AdminComplaintsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage
-  } = useAllTickets(statusFilter, dateFilter);
+  } = useAllTickets(
+    statusFilter, 
+    isMonthView ? undefined : dateFilter,  // timeRange (Only if NOT in month view)
+    isMonthView ? dateFilter : undefined,  // month (Only if in month view)
+    isMonthView ? selectedYear : undefined // year (Only if in month view)
+  );
 
-  // 🔥 FIX: Correct way to extract data from useInfiniteQuery
   const allTickets = ticketsData?.pages?.flatMap(page => page?.data?.tickets || []) || [];
 
-  // 🔥 FIX: Infinite Scroll Load More handler
   const handleLoadMore = () => {
     if (hasNextPage && !isFetchingNextPage) {
       fetchNextPage();
@@ -70,7 +74,6 @@ const AdminComplaintsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
     );
   }, [theme, navigation]);
 
-  // Arrays for filters
   const standardDateFilters = ['Today', 'This Week', 'This Month', 'By Month'];
   const monthFilters = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -85,7 +88,7 @@ const AdminComplaintsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
         </View>
       </View>
 
-      {/* Date Filter (Primary - Inline Expand Logic) IS ON TOP */}
+      {/* Date Filter (Primary - Inline Expand Logic) */}
       <View style={styles.filterContainer}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center' }}>
           
@@ -96,6 +99,15 @@ const AdminComplaintsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
                 onPress={() => setIsMonthView(false)}
               >
                 <MaterialCommunityIcons name="arrow-left" size={20} color={theme.textMain} />
+              </TouchableOpacity>
+
+              {/* 🔥 FIX: Added Year Selector UI */}
+              <TouchableOpacity onPress={() => setSelectedYear(String(Number(selectedYear) - 1))} style={{ marginRight: 10 }}>
+                <MaterialCommunityIcons name="chevron-left" size={20} color={theme.textMain} />
+              </TouchableOpacity>
+              <Text style={{ fontSize: 14, fontWeight: '800', color: theme.primary, marginRight: 10 }}>{selectedYear}</Text>
+              <TouchableOpacity onPress={() => setSelectedYear(String(Number(selectedYear) + 1))} style={{ marginRight: 10 }}>
+                <MaterialCommunityIcons name="chevron-right" size={20} color={theme.textMain} />
               </TouchableOpacity>
 
               {monthFilters.map((month) => (
@@ -124,6 +136,8 @@ const AdminComplaintsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
                   onPress={() => { 
                     if (range === 'By Month') {
                       setIsMonthView(true);
+                      // 🔥 FIX: Default to current month when switching to month view
+                      setDateFilter(monthFilters[new Date().getMonth()]);
                     } else {
                       setDateFilter(range);
                     }
@@ -143,7 +157,7 @@ const AdminComplaintsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
         </ScrollView>
       </View>
 
-      {/* Status Filter (Secondary) IS BELOW */}
+      {/* Status Filter (Secondary) */}
       <View style={[styles.filterContainer, { marginBottom: 16 }]}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           {['All', 'Pending', 'In-Progress', 'Resolved'].map((tab) => (
@@ -166,7 +180,6 @@ const AdminComplaintsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
           data={allTickets}
           keyExtractor={item => item._id}
           renderItem={renderTicket}
-          // 🔥 FIX: Infinite Scroll Props
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.5}
           ListFooterComponent={

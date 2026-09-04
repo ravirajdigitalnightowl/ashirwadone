@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useCallback } from 'react';
-import { View, ActivityIndicator, StyleSheet, Text, Animated, AppState, DeviceEventEmitter, Alert, Platform, PermissionsAndroid } from 'react-native'; 
+import { View, ActivityIndicator, StyleSheet, Text, Animated, AppState, DeviceEventEmitter, Alert, Platform, PermissionsAndroid, Image } from 'react-native'; 
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator, CardStyleInterpolators } from '@react-navigation/stack';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -8,13 +8,11 @@ import notifee, { EventType } from '@notifee/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage'; 
 import { navigationRef } from './navigationRef'; 
 
-// 🔥 NAYE IMPORTS (Event-Driven Push-to-Sync ke liye React Query)
 import { useQueryClient } from '@tanstack/react-query';
 
 import { AuthContext } from '../context/AuthContext';
 import { ThemeContext } from '../context/ThemeContext';
 
-// --- STACKS & SCREENS IMPORTS ---
 import AuthStack from './AuthStack';
 import AdminTabNavigator from './AdminTabNavigator'; 
 import ResidentTabNavigator from './ResidentTabNavigator'; 
@@ -33,15 +31,18 @@ import ComplaintDetailScreen from '../screens/resident/ComplaintDetailScreen';
 import SettingsScreenResident from '../screens/resident/SettingsScreen';
 import GateApprovalScreen from '../screens/resident/GateApprovalScreen'; 
 import InviteGuestScreen from '../screens/resident/InviteGuestScreen'; 
+import PostDetailScreen from '../screens/resident/PostDetailScreen';
+import MyComplaintsScreen from '../screens/resident/MyComplaintsScreen';
 
 import WorkerTaskDetailsScreen from '../screens/worker/WorkerTaskDetailsScreen';
 import WorkerSettingsScreen from '../screens/worker/WorkerSettingsScreen';
 import AddVisitorScreen from '../screens/security/AddVisitorScreen'; 
 import NotificationTroubleshootScreen from '../screens/common/NotificationTroubleshootScreen';
 
-// 🔥 NAYE IMPORTS (SaaS Features)
 import SuperAdminDashboardScreen from '../screens/superadmin/SuperAdminDashboardScreen';
 import CreateSocietyScreen from '../screens/superadmin/CreateSocietyScreen';
+// 🔥 NAYA IMPORT: EditSocietyScreen
+import EditSocietyScreen from '../screens/superadmin/EditSocietyScreen';
 import SocietyBrandingScreen from '../screens/admin/SocietyBrandingScreen';
 import AttendanceReportScreen from '../screens/admin/AttendanceReportScreen';
 import NoticeBoardScreen from '../screens/resident/NoticeBoardScreen';
@@ -51,20 +52,22 @@ const Stack = createStackNavigator<any>();
 
 let pendingNotificationData: any = null;
 
-// 🔥 NAYA: Global timer map for per-query smart debounce
-const debounceTimers = new Map<string, NodeJS.Timeout>();
-const DEBOUNCE_DELAY = 10000; // 10 Seconds ka delay
+const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const DEBOUNCE_DELAY = 10000; 
 
 const SuperAdminStack = () => (
   <Stack.Navigator screenOptions={{ headerShown: false, cardStyleInterpolator: CardStyleInterpolators.forHorizontalIOS }}>
     <Stack.Screen name="SuperAdminDashboard" component={SuperAdminDashboardScreen} options={{ gestureEnabled: false }} />
     <Stack.Screen name="CreateSocietyScreen" component={CreateSocietyScreen} />
+    {/* 🔥 NAYA ROUTE: EditSocietyScreen */}
+    <Stack.Screen name="EditSocietyScreen" component={EditSocietyScreen} />
   </Stack.Navigator>
 );
 
 const AdminStack = () => (
   <Stack.Navigator screenOptions={{ headerShown: false, cardStyleInterpolator: CardStyleInterpolators.forHorizontalIOS }}>
     <Stack.Screen name="MainTabs" component={AdminTabNavigator} options={{ gestureEnabled: false }} />
+    {/* @ts-ignore */}
     <Stack.Screen name="TicketDetails" component={TicketDetailsScreen} options={{ cardStyleInterpolator: CardStyleInterpolators.forModalPresentationIOS, gestureDirection: 'vertical' }} />
     <Stack.Screen name="Settings" component={SettingsScreenAdmin} />
     <Stack.Screen name="AddWorkerScreen" component={AddWorkerScreen} />
@@ -73,7 +76,6 @@ const AdminStack = () => (
     <Stack.Screen name="AddResidentScreen" component={AddResidentScreen} />
     <Stack.Screen name="EditResidentScreen" component={EditResidentScreen} />
     <Stack.Screen name="AdminVisitorsScreen" component={AdminVisitorsScreen} />
-    {/* 🔥 NAYE SCREENS YAHAN ADD KIYE GAYE HAIN */}
     <Stack.Screen name="SocietyBrandingScreen" component={SocietyBrandingScreen} />
     <Stack.Screen name="AttendanceReportScreen" component={AttendanceReportScreen} />
     <Stack.Screen name="AdminPostsListScreen" component={AdminPostsListScreen} />
@@ -89,7 +91,8 @@ const ResidentStack = () => (
     <Stack.Screen name="GateApprovalScreen" component={GateApprovalScreen} options={{ cardStyleInterpolator: CardStyleInterpolators.forModalPresentationIOS, gestureDirection: 'vertical' }} />
     <Stack.Screen name="InviteGuestScreen" component={InviteGuestScreen} />
     <Stack.Screen name="NotificationTroubleshootScreen" component={NotificationTroubleshootScreen} />
-    {/* 🔥 NAYA NOTICE BOARD SCREEN */}
+    <Stack.Screen name="PostDetailScreen" component={PostDetailScreen} />
+    <Stack.Screen name="MyComplaintsScreen" component={MyComplaintsScreen} />
     <Stack.Screen name="NoticeBoardScreen" component={NoticeBoardScreen} />
   </Stack.Navigator>
 );
@@ -108,10 +111,8 @@ const RootNavigator = () => {
   const { theme } = useContext(ThemeContext);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
-  // 🔥 1. Query Client Initialise kiya
   const queryClient = useQueryClient();
 
-  // 🔥 2. SMART DEBOUNCE LOGIC
   const triggerDebouncedSync = useCallback((queryKeyArray: string[]) => {
     const keyString = JSON.stringify(queryKeyArray);
 
@@ -128,7 +129,6 @@ const RootNavigator = () => {
     debounceTimers.set(keyString, timeout);
   }, [queryClient]);
 
-  // 🔥 3. EVENT HANDLER: Type ke hisaab se specific queries invalidate hongi
   const handleSilentEvent = useCallback((type: string) => {
     console.log('📩 Push-to-Sync Event Received:', type);
     switch (type) {
@@ -155,7 +155,7 @@ const RootNavigator = () => {
         triggerDebouncedSync(['adminStats']); 
         DeviceEventEmitter.emit('REFRESH_VISITORS'); 
         break;
-      case 'NEW_POST': // 🔥 NAYA: Notice Board Post sync
+      case 'NEW_POST': 
         triggerDebouncedSync(['residentPosts']);
         triggerDebouncedSync(['adminPosts']);
         break;
@@ -185,6 +185,7 @@ const RootNavigator = () => {
       }
 
       if (Platform.Version >= 34 && userRole === 'RESIDENT') {
+        // @ts-ignore
         const hasFullScreenPermission = await notifee.hasFullScreenIntent();
         
         if (!hasFullScreenPermission) {
@@ -196,6 +197,7 @@ const RootNavigator = () => {
               { 
                 text: 'Open Settings', 
                 onPress: async () => {
+                  // @ts-ignore
                   await notifee.openFullScreenIntentSettings();
                 }
               }
@@ -212,7 +214,6 @@ const RootNavigator = () => {
     const handleUniversalNavigation = (data: any) => {
       if (!data || !data.type) return;
 
-      // 🔥 Tap karte hi background mein data sync trigger karo
       handleSilentEvent(data.type);
 
       if (navigationRef.isReady()) {
@@ -222,6 +223,7 @@ const RootNavigator = () => {
               visitorId: data.visitorId,
               visitorName: data.visitorName,
               visitorType: data.visitorType,
+              purpose: data.purpose, // 🔥 FIX: Purpose ab successfully pass ho raha hai
               vehicleNo: data.vehicleNo,
               photoUrl: data.photoUrl
             });
@@ -296,16 +298,13 @@ const RootNavigator = () => {
       }
     });
 
-    // 🔥 LOCAL EVENT LISTENER (Guard/Resident flow ya internal events ke liye)
     const localEventSubscription = DeviceEventEmitter.addListener('APP_SILENT_SYNC', (data) => {
       if (data?.type) handleSilentEvent(data.type);
     });
 
-    // 🔥 FOREGROUND LISTENER UPDATE (Silent & Alert Notifications)
     const unsubscribeFCMForeground = messaging().onMessage(async remoteMessage => {
       const type = remoteMessage.data?.type as string;
 
-      // GATE FLOW: Alert aayega aur data bhi turant sync hoga
       if (type === 'GATE_UPDATE') {
         Alert.alert(
           remoteMessage.notification?.title || "Gate Update",
@@ -315,11 +314,10 @@ const RootNavigator = () => {
         return; 
       } 
       
-      // ADMIN/WORKER Tickets & Silent Push (Foreground Update)
       const silentEventTypes = [
         'NEW_COMPLAINT', 'TASK_ASSIGNED', 'TICKET_UPDATED', 
         'DASHBOARD_UPDATE', 'WORKER_DUTY_CHANGED', 'VISITOR_EXIT', 'NEW_VISITOR', 
-        'NEW_POST' // 🔥 NAYA: Notice Board Post Foreground Sync
+        'NEW_POST'
       ];
       
       if (type && silentEventTypes.includes(type)) {
@@ -327,7 +325,6 @@ const RootNavigator = () => {
         return;
       }
 
-      // Default fallback
       handleUniversalNavigation(remoteMessage.data);
     });
 
@@ -337,7 +334,6 @@ const RootNavigator = () => {
       unsubscribeNotifee();
       unsubscribeFCMForeground();
       localEventSubscription.remove();
-      // Cleanup global timers on unmount
       debounceTimers.forEach(timer => clearTimeout(timer));
       debounceTimers.clear();
     };
@@ -347,10 +343,12 @@ const RootNavigator = () => {
     return (
       <View style={[styles.splashContainer, { backgroundColor: theme.background }]}>
         <Animated.View style={{ alignItems: 'center', opacity: fadeAnim }}>
-          <View style={[styles.iconCircle, { backgroundColor: theme.primaryLight, shadowColor: theme.primary }]}>
-            <MaterialCommunityIcons name="city-variant-outline" size={80} color={theme.primary} />
-          </View>
-          <Text style={[styles.splashTitle, { color: theme.textMain }]}>Ashirwad Society</Text>
+          <Image 
+            source={require('../assets/images/ashirwadoneicon.png')} 
+            style={styles.splashLogo} 
+            resizeMode="contain" 
+          />
+          <Text style={[styles.splashTitle, { color: theme.textMain }]}>AshirwadOne</Text>
           <Text style={[styles.splashSubtitle, { color: theme.textMuted }]}>Loading your digital community...</Text>
           <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 40 }} />
         </Animated.View>
@@ -372,8 +370,12 @@ const RootNavigator = () => {
             switch (data.type) {
               case 'GATE_APPROVAL':
                 navigationRef.navigate('GateApprovalScreen', {
-                  visitorId: data.visitorId, visitorName: data.visitorName,
-                  visitorType: data.visitorType, vehicleNo: data.vehicleNo, photoUrl: data.photoUrl
+                  visitorId: data.visitorId, 
+                  visitorName: data.visitorName,
+                  visitorType: data.visitorType, 
+                  purpose: data.purpose, // 🔥 FIX: Background state/app open state mein bhi purpose pass kiya gaya
+                  vehicleNo: data.vehicleNo, 
+                  photoUrl: data.photoUrl
                 });
                 break;
               case 'NEW_COMPLAINT':
@@ -394,7 +396,7 @@ const RootNavigator = () => {
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {userRole === null ? (
           <Stack.Screen name="AuthFlow" component={AuthStack} />
-        ) : userRole === 'SUPER_ADMIN' ? ( // 🔥 SUPER_ADMIN ROUTE ADDED
+        ) : userRole === 'SUPER_ADMIN' ? ( 
           <Stack.Screen name="SuperAdminFlow" component={SuperAdminStack} />
         ) : userRole === 'ADMIN' ? (
           <Stack.Screen name="AdminFlow" component={AdminStack} />
@@ -410,10 +412,11 @@ const RootNavigator = () => {
 
 const styles = StyleSheet.create({
   splashContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
-  iconCircle: {
-    width: 140, height: 140, borderRadius: 70,
-    alignItems: 'center', justifyContent: 'center', marginBottom: 24,
-    elevation: 10, shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.2, shadowRadius: 20,
+  splashLogo: {
+    width: 150, 
+    height: 150, 
+    marginBottom: 24,
+    borderRadius: 30, 
   },
   splashTitle: { fontSize: 32, fontWeight: '900', marginBottom: 8, letterSpacing: 0.5 },
   splashSubtitle: { fontSize: 16, textAlign: 'center' }
