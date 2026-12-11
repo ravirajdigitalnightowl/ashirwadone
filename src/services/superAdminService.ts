@@ -31,5 +31,17 @@ export const superAdminService = {
   updateSocietyAdmin: async (societyId: string, data: any) => {
     const response = await api.patch(`/super-admin/societies/${societyId}/admin`, data);
     return response.data;
+  },
+
+  // 🔥 NAYA: Global Super Admin Dashboard Stats
+  getGlobalStats: async () => {
+    const response = await api.get('/super-admin/dashboard/stats');
+    return response.data.data;
+  },
+
+  // 🔥 NAYA: Single Society Detailed Stats
+  getSocietyDetails: async (societyId: string) => {
+    const response = await api.get(`/super-admin/societies/${societyId}/details`);
+    return response.data.data;
   }
 };

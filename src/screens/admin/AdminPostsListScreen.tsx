@@ -3,7 +3,7 @@ import { View, Text, SafeAreaView, FlatList, TouchableOpacity, StyleSheet, Platf
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { ThemeContext } from '../../context/ThemeContext';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../services/api';
 
 const AdminPostsListScreen = ({ navigation }: any) => {
@@ -11,16 +11,17 @@ const AdminPostsListScreen = ({ navigation }: any) => {
   const styles = getStyles(theme);
   const queryClient = useQueryClient();
 
-  // Modal States
+  // Modal & Form States (Create + Edit dono ke liye)
   const [modalVisible, setModalVisible] = useState(false);
+  const [editingPost, setEditingPost] = useState<any>(null);
   const [type, setType] = useState('General');
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
   const [photo, setPhoto] = useState<any>(null);
-  const [isCreating, setIsCreating] = useState(false);
-
-  // 🔥 NAYA STATE: Expiry days set karne ke liye (default 7 din)
+  const [existingMediaUrl, setExistingMediaUrl] = useState<string | null>(null);
+  const [removeMedia, setRemoveMedia] = useState(false);
   const [expiryDays, setExpiryDays] = useState('7');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Filter States
   const [activeFilter, setActiveFilter] = useState('All'); 
@@ -32,14 +33,8 @@ const AdminPostsListScreen = ({ navigation }: any) => {
     queryKey: ['adminPosts', activeFilter, isMonthView ? dateFilter : undefined, isMonthView ? selectedYear : undefined],
     queryFn: async ({ pageParam = 1 }) => {
       let url = `/admin/posts?page=${pageParam}&limit=10`;
-      
-      if (activeFilter !== 'All') {
-        url += `&type=${activeFilter}`;
-      }
-      
-      if (isMonthView && dateFilter !== 'All Time') {
-        url += `&month=${dateFilter}&year=${selectedYear}`;
-      }
+      if (activeFilter !== 'All') url += `&type=${activeFilter}`;
+      if (isMonthView && dateFilter !== 'All Time') url += `&month=${dateFilter}&year=${selectedYear}`;
 
       const res = await api.get(url);
       return res.data;
@@ -50,59 +45,149 @@ const AdminPostsListScreen = ({ navigation }: any) => {
 
   const posts = data?.pages?.flatMap(page => page?.data?.posts || []) || [];
 
+  // Create / Update Mutation
+  const savePostMutation = useMutation({
+    mutationFn: async ({ postId, formData }: { postId?: string; formData: FormData }) => {
+      if (postId) {
+        return api.patch(`/admin/posts/${postId}`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+      }
+      return api.post('/admin/posts', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+    },
+    onSuccess: () => {
+      Alert.alert('Success', editingPost ? 'Post updated successfully!' : 'Post created successfully!');
+      closeModal();
+      queryClient.invalidateQueries({ queryKey: ['adminPosts'] });
+      queryClient.invalidateQueries({ queryKey: ['residentPosts'] });
+    },
+    onError: () => {
+      Alert.alert('Error', editingPost ? 'Failed to update post.' : 'Failed to create post.');
+    },
+  });
+
+  // Delete Mutation
+  const deletePostMutation = useMutation({
+    mutationFn: async (postId: string) => {
+      setDeletingId(postId);
+      return api.delete(`/admin/posts/${postId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['adminPosts'] });
+      queryClient.invalidateQueries({ queryKey: ['residentPosts'] });
+    },
+    onError: () => {
+      Alert.alert('Error', 'Failed to delete post.');
+    },
+    onSettled: () => {
+      setDeletingId(null);
+    },
+  });
+
   const handleLoadMore = () => {
-    if (hasNextPage && !isFetchingNextPage) {
-      fetchNextPage();
-    }
+    if (hasNextPage && !isFetchingNextPage) fetchNextPage();
   };
 
   const pickImage = () => {
     launchImageLibrary({ mediaType: 'photo' }, (response) => {
-      if (response.assets && response.assets.length > 0) setPhoto(response.assets[0]);
+      if (response.assets && response.assets.length > 0) {
+        setPhoto(response.assets[0]);
+        setRemoveMedia(false);
+      }
     });
   };
 
-  const handleCreate = async () => {
-    if (!title || !desc) return Alert.alert('Error', 'Title and Description are required.');
-    
-    if (isCreating) return;
-    setIsCreating(true); 
-    
+  const openCreateModal = () => {
+    setEditingPost(null);
+    setType('General');
+    setTitle('');
+    setDesc('');
+    setPhoto(null);
+    setExistingMediaUrl(null);
+    setRemoveMedia(false);
+    setExpiryDays('7');
+    setModalVisible(true);
+  };
+
+  const openEditModal = (post: any) => {
+    setEditingPost(post);
+    setType(post.type || 'General');
+    setTitle(post.title || '');
+    setDesc(post.description || '');
+    setPhoto(null);
+    setExistingMediaUrl(post.mediaUrl || null);
+    setRemoveMedia(false);
+
+    if (post.type === 'Alert' && post.expiryDate) {
+      const diffMs = new Date(post.expiryDate).getTime() - Date.now();
+      const remainingDays = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+      setExpiryDays(String(remainingDays));
+    } else {
+      setExpiryDays('7');
+    }
+
+    setModalVisible(true);
+  };
+
+  const closeModal = () => {
+    setModalVisible(false);
+    setEditingPost(null);
+    setTitle('');
+    setDesc('');
+    setPhoto(null);
+    setExistingMediaUrl(null);
+    setRemoveMedia(false);
+    setExpiryDays('7');
+  };
+
+  const handleSave = () => {
+    if (!title.trim() || !desc.trim()) {
+      return Alert.alert('Error', 'Title and Description are required.');
+    }
+    if (savePostMutation.isPending) return;
+
     const formData = new FormData();
-    formData.append('title', title);
-    formData.append('description', desc);
+    formData.append('title', title.trim());
+    formData.append('description', desc.trim());
     formData.append('type', type);
 
-    // 🔥 NAYA LOGIC: Agar type 'Alert' hai, toh current date mein days add karke backend ko bhejo
     if (type === 'Alert') {
-      const days = parseInt(expiryDays) || 7;
+      const parsedDays = parseInt(expiryDays, 10);
+      const days = isNaN(parsedDays) ? 7 : parsedDays;
       const expiry = new Date();
       expiry.setDate(expiry.getDate() + days);
       formData.append('expiryDate', expiry.toISOString());
     }
 
     if (photo) {
-      formData.append('media', { uri: Platform.OS === 'ios' ? photo.uri.replace('file://', '') : photo.uri, name: 'post.jpg', type: 'image/jpeg' } as any);
+      formData.append('media', {
+        uri: Platform.OS === 'ios' ? photo.uri.replace('file://', '') : photo.uri,
+        name: 'post.jpg',
+        type: 'image/jpeg',
+      } as any);
+    } else if (removeMedia) {
+      formData.append('removeMedia', 'true');
     }
 
-    try {
-      await api.post('/admin/posts', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
-      Alert.alert('Success', 'Post created successfully!');
-      setModalVisible(false);
-      
-      // State Reset karo
-      setTitle(''); setDesc(''); setPhoto(null); setExpiryDays('7');
-      
-      queryClient.invalidateQueries({ queryKey: ['adminPosts'] });
-    } catch (err) {
-      Alert.alert('Error', 'Failed to create post.');
-    } finally {
-      setIsCreating(false); 
-    }
+    savePostMutation.mutate({ postId: editingPost?._id, formData });
+  };
+
+  const handleDelete = (postId: string) => {
+    Alert.alert(
+      'Delete Post',
+      'Are you sure you want to delete this announcement?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => deletePostMutation.mutate(postId) },
+      ]
+    );
   };
 
   const renderItem = ({ item }: any) => {
     const typeColor = item.type === 'Alert' ? '#EF4444' : item.type === 'Event' ? '#8B5CF6' : theme.primary;
+    const isDeletingThis = deletingId === item._id;
 
     return (
       <View style={styles.card}>
@@ -110,7 +195,31 @@ const AdminPostsListScreen = ({ navigation }: any) => {
         <View style={styles.cardContent}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
             <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
+
+            {/* Edit & Delete Buttons */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 8 }}>
+              <TouchableOpacity
+                onPress={() => openEditModal(item)}
+                style={styles.iconActionBtn}
+                disabled={isDeletingThis}
+              >
+                <MaterialCommunityIcons name="pencil-outline" size={20} color={theme.primary} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => handleDelete(item._id)}
+                style={[styles.iconActionBtn, { marginLeft: 6 }]}
+                disabled={isDeletingThis}
+              >
+                {isDeletingThis ? (
+                  <ActivityIndicator size="small" color="#EF4444" />
+                ) : (
+                  <MaterialCommunityIcons name="trash-can-outline" size={20} color="#EF4444" />
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
+
           <Text style={styles.description} numberOfLines={3}>{item.description}</Text>
           
           <View style={styles.cardFooter}>
@@ -127,6 +236,7 @@ const AdminPostsListScreen = ({ navigation }: any) => {
   };
 
   const monthFilters = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const previewUri = photo ? photo.uri : (!removeMedia ? existingMediaUrl : null);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -222,16 +332,18 @@ const AdminPostsListScreen = ({ navigation }: any) => {
         />
       )}
 
-      <TouchableOpacity style={styles.fab} onPress={() => setModalVisible(true)} activeOpacity={0.8}>
+      <TouchableOpacity style={styles.fab} onPress={openCreateModal} activeOpacity={0.8}>
         <MaterialCommunityIcons name="plus" size={30} color="#FFF" />
       </TouchableOpacity>
 
-      <Modal visible={modalVisible} transparent={true} animationType="slide" onRequestClose={() => setModalVisible(false)}>
+      <Modal visible={modalVisible} transparent={true} animationType="slide" onRequestClose={closeModal}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Create Announcement</Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)}>
+              <Text style={styles.modalTitle}>
+                {editingPost ? 'Edit Announcement' : 'Create Announcement'}
+              </Text>
+              <TouchableOpacity onPress={closeModal}>
                 <MaterialCommunityIcons name="close" size={24} color={theme.textMain} />
               </TouchableOpacity>
             </View>
@@ -247,7 +359,6 @@ const AdminPostsListScreen = ({ navigation }: any) => {
             <TextInput style={styles.input} placeholder="Title" placeholderTextColor={theme.textMuted} value={title} onChangeText={setTitle} />
             <TextInput style={[styles.input, { minHeight: 80 }]} multiline textAlignVertical="top" placeholder="Description" placeholderTextColor={theme.textMuted} value={desc} onChangeText={setDesc} />
             
-            {/* 🔥 NAYA UI: Agar type 'Alert' select kiya hai, toh number of days pucho */}
             {type === 'Alert' && (
               <View style={{ marginBottom: 16 }}>
                 <Text style={{ fontSize: 12, color: theme.textMuted, marginBottom: 4, marginLeft: 4, fontWeight: '600' }}>Valid for (Days)</Text>
@@ -262,19 +373,39 @@ const AdminPostsListScreen = ({ navigation }: any) => {
               </View>
             )}
 
-            <TouchableOpacity style={styles.mediaBtn} onPress={pickImage}>
-              {photo ? <Image source={{ uri: photo.uri }} style={styles.preview} /> : <Text style={styles.mediaBtnText}>Attach Flyer/Image (Optional)</Text>}
-            </TouchableOpacity>
+            <View style={{ position: 'relative', marginBottom: 16 }}>
+              <TouchableOpacity style={[styles.mediaBtn, { marginBottom: 0 }]} onPress={pickImage}>
+                {previewUri ? (
+                  <Image source={{ uri: previewUri }} style={styles.preview} />
+                ) : (
+                  <Text style={styles.mediaBtnText}>Attach Flyer/Image (Optional)</Text>
+                )}
+              </TouchableOpacity>
+
+              {previewUri && (
+                <TouchableOpacity
+                  style={styles.removeImageBtn}
+                  onPress={() => {
+                    setPhoto(null);
+                    setRemoveMedia(true);
+                  }}
+                >
+                  <MaterialCommunityIcons name="close-circle" size={24} color="#EF4444" />
+                </TouchableOpacity>
+              )}
+            </View>
 
             <TouchableOpacity 
-              style={[styles.submitBtn, isCreating && { opacity: 0.7 }]} 
-              onPress={handleCreate}
-              disabled={isCreating}
+              style={[styles.submitBtn, savePostMutation.isPending && { opacity: 0.7 }]} 
+              onPress={handleSave}
+              disabled={savePostMutation.isPending}
             >
-              {isCreating ? (
+              {savePostMutation.isPending ? (
                 <ActivityIndicator color="#FFF" />
               ) : (
-                <Text style={styles.submitBtnText}>PUBLISH POST</Text>
+                <Text style={styles.submitBtnText}>
+                  {editingPost ? 'UPDATE POST' : 'PUBLISH POST'}
+                </Text>
               )}
             </TouchableOpacity>
           </View>
@@ -299,6 +430,7 @@ const getStyles = (theme: any) => StyleSheet.create({
   cardImage: { width: '100%', height: 180 },
   cardContent: { padding: 16 },
   title: { flex: 1, fontSize: 18, fontWeight: 'bold', color: theme.textMain },
+  iconActionBtn: { padding: 6, borderRadius: 8, backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border },
   description: { fontSize: 14, color: theme.textMuted, lineHeight: 22, marginBottom: 12 },
   cardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 },
   dateText: { fontSize: 12, color: theme.textMuted, fontWeight: '500' },
@@ -315,6 +447,7 @@ const getStyles = (theme: any) => StyleSheet.create({
   input: { backgroundColor: theme.background, borderRadius: 12, borderWidth: 1, borderColor: theme.border, paddingHorizontal: 16, paddingVertical: 12, fontSize: 16, color: theme.textMain, marginBottom: 16 },
   mediaBtn: { backgroundColor: theme.background, borderRadius: 12, borderWidth: 1, borderColor: theme.border, height: 120, justifyContent: 'center', alignItems: 'center', marginBottom: 16, overflow: 'hidden', borderStyle: 'dashed' },
   preview: { width: '100%', height: '100%' },
+  removeImageBtn: { position: 'absolute', top: 8, right: 8, backgroundColor: '#FFF', borderRadius: 12 },
   mediaBtnText: { color: theme.primary, fontWeight: 'bold' },
   submitBtn: { backgroundColor: theme.primary, padding: 18, borderRadius: 12, alignItems: 'center' },
   submitBtnText: { color: '#FFF', fontWeight: 'bold', fontSize: 16 }
