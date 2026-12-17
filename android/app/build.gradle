@@ -28,8 +28,8 @@ android {
         applicationId "com.ashirwadone"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 5
-        versionName "4.1"
+        versionCode 6
+        versionName "4.2"
     }
     
     // 👇 YAHAN UPDATES KIYE GAYE HAIN 👇

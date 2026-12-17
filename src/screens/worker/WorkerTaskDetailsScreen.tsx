@@ -1,105 +1,206 @@
 import React, { useState, useContext } from 'react';
-import { View, Text, SafeAreaView, ScrollView, TouchableOpacity, TextInput, StyleSheet, Platform, Alert, KeyboardAvoidingView, ActivityIndicator, Image, Modal } from 'react-native';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  TextInput,
+  StyleSheet,
+  Platform,
+  Alert,
+  KeyboardAvoidingView,
+  ActivityIndicator,
+  Image,
+  Modal,
+  StatusBar,
+} from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Video from 'react-native-video';
 import { ThemeContext } from '../../context/ThemeContext';
-import { ThemeColors } from '../../theme/colors';
+import { ThemeColors, getCardElevation } from '../../theme/colors';
+import { CollapsibleHeader, useCollapsibleHeader } from '../../components/CollapsibleHeader';
+import { SkeletonList } from '../../components/SkeletonCard';
 
 // Real Hooks Import
 import { useWorkerTasks, useCompleteTask } from '../../hooks/useWorker';
 
 const WorkerTaskDetailsScreen = ({ route, navigation }: any) => {
   const { ticketId } = route.params;
-  const { theme } = useContext(ThemeContext);
+  const { theme, isDarkMode } = useContext(ThemeContext);
   const styles = getStyles(theme);
-  
+  const insets = useSafeAreaInsets();
+  const { translateY, scrollHandler, contentTopPadding } = useCollapsibleHeader();
+
   // 2 Alag states Worker ke 2 notes ke liye (Sirf naye tasks ke liye)
   const [workerNoteForAdmin, setWorkerNoteForAdmin] = useState('');
   const [workerNoteForResident, setWorkerNoteForResident] = useState('');
-  
+  const [focusedField, setFocusedField] = useState<'admin' | 'resident' | null>(null);
+
   const [mediaModalVisible, setMediaModalVisible] = useState(false);
 
-  // Fetch from cached list
-  const { data, isLoading } = useWorkerTasks();
-  
-  // 🔥 FIX: useInfiniteQuery data sahi tarike se extract kiya gaya hai
-  const allTasks = data?.pages?.flatMap(page => page?.data?.tasks || []) || [];
-  const taskData = allTasks.find((t: any) => t._id === ticketId);
+  // Active aur Resolved dono caches check karein taaki History screen se aane par bhi data mile
+  const { data: activeData, isLoading: loadingActive } = useWorkerTasks();
+  const { data: resolvedData, isLoading: loadingResolved } = useWorkerTasks('Resolved');
+
+  const activeTasks = activeData?.pages?.flatMap((page) => page?.data?.tasks || []) || [];
+  const resolvedTasks = resolvedData?.pages?.flatMap((page) => page?.data?.tasks || []) || [];
+  const taskData = [...activeTasks, ...resolvedTasks].find((t: any) => t._id === ticketId);
 
   // Mutation to complete task
   const { mutate: completeTask, isPending } = useCompleteTask(() => navigation.goBack());
 
-  // 🔥 FIX: Loading state agar data cache mein nahi mila
-  if (isLoading || !taskData) {
+  if ((loadingActive || loadingResolved) && !taskData) {
     return (
-      <SafeAreaView style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color={theme.primary} />
-      </SafeAreaView>
+      <View style={styles.container}>
+        <StatusBar
+          barStyle={isDarkMode ? 'light-content' : 'dark-content'}
+          backgroundColor={theme.surface}
+        />
+        <CollapsibleHeader
+          title="Task Overview"
+          onBack={() => navigation.goBack()}
+          translateY={translateY}
+        />
+        <SkeletonList
+          count={3}
+          containerStyle={{ paddingTop: contentTopPadding, paddingHorizontal: 18 }}
+        />
+      </View>
     );
   }
 
-  // Task complete ho chuka hai ya nahi, uski state
+  if (!taskData) {
+    return (
+      <View style={styles.container}>
+        <CollapsibleHeader
+          title="Task Overview"
+          onBack={() => navigation.goBack()}
+          translateY={translateY}
+        />
+        <View style={[styles.emptyCard, { marginTop: contentTopPadding, marginHorizontal: 18 }]}>
+          <MaterialCommunityIcons name="alert-circle-outline" size={38} color={theme.iconMuted} />
+          <Text style={styles.emptyTitle}>Task details unavailable</Text>
+          <Text style={styles.emptySub}>Please go back and refresh your task list.</Text>
+        </View>
+      </View>
+    );
+  }
+
   const isCompleted = taskData.status === 'Resolved';
+  const isVideo =
+    taskData.mediaUrl &&
+    (taskData.mediaUrl.includes('.mp4') || taskData.mediaUrl.includes('.mov'));
+
+  const statusMeta = isCompleted
+    ? { label: 'Resolved', color: theme.semantic.success, bg: theme.semantic.successLight }
+    : taskData.status === 'Pending'
+    ? { label: 'Assigned', color: theme.semantic.warning, bg: theme.semantic.warningLight }
+    : { label: taskData.status, color: theme.semantic.info, bg: theme.semantic.infoLight };
+
+  const residentAddress = [
+    taskData.createdBy?.tower ? `Tower ${taskData.createdBy.tower}` : null,
+    taskData.createdBy?.floor ? `Floor ${taskData.createdBy.floor}` : null,
+    `Flat ${taskData.createdBy?.flatNo || 'N/A'}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   const handleCompleteJob = () => {
     if (!workerNoteForAdmin.trim() || !workerNoteForResident.trim()) {
-      Alert.alert('Incomplete Details', 'Please add both internal (Admin) and external (Resident) completion notes before closing this ticket.');
+      Alert.alert(
+        'Incomplete Details',
+        'Please add both internal (Admin) and external (Resident) completion notes before closing this ticket.'
+      );
       return;
     }
-    
-    completeTask({ 
-      ticketId, 
-      workerNoteForAdmin, 
-      workerNoteForResident 
+
+    completeTask({
+      ticketId,
+      workerNoteForAdmin: workerNoteForAdmin.trim(),
+      workerNoteForResident: workerNoteForResident.trim(),
     });
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        
-        <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} disabled={isPending}>
-            <MaterialCommunityIcons name="arrow-left" size={28} color={theme.textMain} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Task Overview</Text>
-        </View>
+    <View style={styles.container}>
+      <StatusBar
+        barStyle={isDarkMode ? 'light-content' : 'dark-content'}
+        backgroundColor={theme.surface}
+      />
 
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={{ flex: 1 }}
+      >
+        <CollapsibleHeader
+          title="Task Overview"
+          subtitle={`#${taskData._id.slice(-6).toUpperCase()}${
+            taskData.category ? ` • ${taskData.category}` : ''
+          }`}
+          onBack={() => !isPending && navigation.goBack()}
+          translateY={translateY}
+          rightElement={
+            <View style={[styles.headerStatusBadge, { backgroundColor: statusMeta.bg }]}>
+              <View style={[styles.statusDot, { backgroundColor: statusMeta.color }]} />
+              <Text style={[styles.headerStatusText, { color: statusMeta.color }]}>
+                {statusMeta.label}
+              </Text>
+            </View>
+          }
+        />
+
+        <Animated.ScrollView
+          onScroll={scrollHandler}
+          scrollEventThrottle={16}
+          contentContainerStyle={[styles.scrollContent, { paddingTop: contentTopPadding }]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
           {/* Issue Details Card */}
-          <View style={styles.card}>
+          <Animated.View entering={FadeInDown.duration(320)} style={styles.card}>
             <View style={styles.cardHeader}>
               <Text style={styles.ticketId}>#{taskData._id.slice(-6).toUpperCase()}</Text>
               <View style={styles.timeBadge}>
-                <MaterialCommunityIcons name="clock-outline" size={14} color={theme.primary} />
+                <MaterialCommunityIcons name="clock-outline" size={13} color={theme.primary} />
                 <Text style={styles.timeText}>
-                  {new Date(taskData.updatedAt || taskData.createdAt).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                  {new Date(taskData.updatedAt || taskData.createdAt).toLocaleString([], {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
                 </Text>
               </View>
             </View>
-            
+
             <Text style={styles.title}>{taskData.title}</Text>
             <Text style={styles.description}>{taskData.description}</Text>
 
             {/* ATTACHED MEDIA SECTION */}
             {taskData.mediaUrl ? (
-              <View style={{ marginTop: 20 }}>
-                <Text style={{ fontSize: 13, color: theme.textMuted, marginBottom: 8, fontWeight: 'bold' }}>
-                  ATTACHED MEDIA
-                </Text>
-                <TouchableOpacity 
-                  activeOpacity={0.8}
-                  onPress={() => setMediaModalVisible(true)} 
+              <View style={styles.mediaSection}>
+                <Text style={styles.subSectionLabel}>Attached Media</Text>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => setMediaModalVisible(true)}
+                  style={styles.mediaWrapper}
                 >
                   <Image
-                    source={{ uri: taskData.mediaUrl.replace('.mp4', '.jpg').replace('.mov', '.jpg') }} 
+                    source={{
+                      uri: taskData.mediaUrl.replace('.mp4', '.jpg').replace('.mov', '.jpg'),
+                    }}
                     style={styles.mediaThumbnail}
                     resizeMode="cover"
                   />
-                  {(taskData.mediaUrl.includes('.mp4') || taskData.mediaUrl.includes('.mov')) && (
+                  {isVideo ? (
                     <View style={styles.playIconOverlay}>
-                      <MaterialCommunityIcons name="play" size={32} color="#FFF" />
+                      <MaterialCommunityIcons name="play" size={30} color="#FFFFFF" />
+                    </View>
+                  ) : (
+                    <View style={styles.expandBadge}>
+                      <MaterialCommunityIcons name="arrow-expand" size={14} color="#FFFFFF" />
+                      <Text style={styles.expandText}>View</Text>
                     </View>
                   )}
                 </TouchableOpacity>
@@ -107,168 +208,415 @@ const WorkerTaskDetailsScreen = ({ route, navigation }: any) => {
             ) : null}
 
             {/* ADMIN INSTRUCTIONS VIEWER */}
-            {taskData.adminNoteForWorker && (
+            {taskData.adminNoteForWorker ? (
               <View style={styles.instructionBox}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                  <MaterialCommunityIcons name="shield-alert-outline" size={18} color={theme.primary} style={{ marginRight: 6 }} />
+                <View style={styles.instructionHeader}>
+                  <MaterialCommunityIcons
+                    name="shield-alert-outline"
+                    size={17}
+                    color={theme.primary}
+                    style={{ marginRight: 6 }}
+                  />
                   <Text style={styles.instructionLabel}>Admin Instructions</Text>
                 </View>
                 <Text style={styles.instructionText}>{taskData.adminNoteForWorker}</Text>
               </View>
-            )}
-            
+            ) : null}
+
             <View style={styles.divider} />
-            
-            <Text style={styles.sectionTitle}>Resident Details</Text>
+
+            <Text style={styles.subSectionLabel}>Resident Details</Text>
             <View style={styles.residentInfo}>
-              <MaterialCommunityIcons name="map-marker-radius-outline" size={30} color={theme.primary} />
+              <View style={styles.residentIconBox}>
+                <MaterialCommunityIcons
+                  name="map-marker-radius-outline"
+                  size={24}
+                  color={theme.primary}
+                />
+              </View>
               <View style={styles.residentDetails}>
-                <Text style={styles.residentName}>{taskData.createdBy?.name || 'Resident'}</Text>
-                {/* 🔥 UPDATE: Floor bhi address mein add kiya gaya hai */}
-                <Text style={styles.residentFlat}>
-                  {taskData.createdBy?.tower ? `Tower ${taskData.createdBy.tower}, ` : ''}
-                  {taskData.createdBy?.floor ? `Floor ${taskData.createdBy.floor}, ` : ''}
-                  Flat {taskData.createdBy?.flatNo || 'N/A'}
+                <Text style={styles.residentName}>
+                  {taskData.createdBy?.name || 'Resident'}
                 </Text>
+                <Text style={styles.residentFlat}>{residentAddress}</Text>
               </View>
             </View>
-          </View>
+          </Animated.View>
 
           {/* Action Center Card */}
-          <Text style={styles.sectionLabel}>{isCompleted ? "Completion Report" : "Action Center"}</Text>
-          <View style={styles.actionCard}>
-            
-            {/* Read-only Mode if task is Completed */}
-            {isCompleted ? (
-              <View>
-                <View style={styles.resolvedBadgeBox}>
-                  <MaterialCommunityIcons name="check-decagram" size={24} color={theme.status.resolved} />
-                  <Text style={styles.resolvedBadgeText}>Job Completed Successfully</Text>
+          <Animated.View entering={FadeInDown.delay(80).duration(320)}>
+            <Text style={styles.sectionLabel}>
+              {isCompleted ? 'Completion Report' : 'Action Center'}
+            </Text>
+
+            <View style={styles.actionCard}>
+              {isCompleted ? (
+                <View>
+                  <View style={styles.resolvedBadgeBox}>
+                    <MaterialCommunityIcons
+                      name="check-decagram"
+                      size={22}
+                      color={theme.semantic.success}
+                    />
+                    <Text style={styles.resolvedBadgeText}>Job Completed Successfully</Text>
+                  </View>
+
+                  <Text style={styles.inputLabel}>Internal Note (For Admin)</Text>
+                  <View style={styles.readOnlyBox}>
+                    <Text style={styles.readOnlyText}>
+                      {taskData.workerNoteForAdmin || 'No note provided.'}
+                    </Text>
+                  </View>
+
+                  <Text style={[styles.inputLabel, { marginTop: 14 }]}>
+                    Public Update (For Resident)
+                  </Text>
+                  <View style={[styles.readOnlyBox, { marginBottom: 0 }]}>
+                    <Text style={styles.readOnlyText}>
+                      {taskData.workerNoteForResident || 'No note provided.'}
+                    </Text>
+                  </View>
                 </View>
-                
-                <Text style={styles.inputLabel}>Internal Note (For Admin) 👨‍💼</Text>
-                <View style={styles.readOnlyBox}>
-                  <Text style={styles.readOnlyText}>{taskData.workerNoteForAdmin || 'No note provided.'}</Text>
-                </View>
-
-                <Text style={[styles.inputLabel, { marginTop: 16 }]}>Public Update (For Resident) 🏠</Text>
-                <View style={[styles.readOnlyBox, { marginBottom: 0 }]}>
-                  <Text style={styles.readOnlyText}>{taskData.workerNoteForResident || 'No note provided.'}</Text>
-                </View>
-              </View>
-            ) : (
-              // Editable Mode if task is In-Progress
-              <>
-                <Text style={styles.inputLabel}>Internal Note (For Admin) 👨‍💼</Text>
-                <TextInput
-                  style={styles.textArea}
-                  placeholder="e.g. Changed the O-ring, need to order more supplies..."
-                  placeholderTextColor={theme.textMuted}
-                  multiline
-                  textAlignVertical="top"
-                  value={workerNoteForAdmin}
-                  onChangeText={setWorkerNoteForAdmin}
-                  editable={!isPending}
-                />
-
-                <Text style={styles.inputLabel}>Public Update (For Resident) 🏠</Text>
-                <TextInput
-                  style={[styles.textArea, { marginBottom: 24 }]}
-                  placeholder="e.g. The leak is fixed and water is turned back on."
-                  placeholderTextColor={theme.textMuted}
-                  multiline
-                  textAlignVertical="top"
-                  value={workerNoteForResident}
-                  onChangeText={setWorkerNoteForResident}
-                  editable={!isPending}
-                />
-                
-                <TouchableOpacity 
-                  activeOpacity={0.8} 
-                  style={[styles.completeBtn, isPending && { opacity: 0.7 }]} 
-                  onPress={handleCompleteJob}
-                  disabled={isPending}
-                >
-                  {isPending ? (
-                    <ActivityIndicator color="#FFF" />
-                  ) : (
-                    <>
-                      <MaterialCommunityIcons name="check-circle-outline" size={22} color="#FFF" style={{ marginRight: 8 }} />
-                      <Text style={styles.completeBtnText}>MARK AS COMPLETED</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              </>
-            )}
-            
-          </View>
-
-        </ScrollView>
-
-        {/* MEDIA MODAL VIEWER */}
-        <Modal visible={mediaModalVisible} transparent={true} animationType="fade" onRequestClose={() => setMediaModalVisible(false)}>
-          <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }}>
-            <TouchableOpacity style={{ position: 'absolute', top: 40, right: 20, zIndex: 1 }} onPress={() => setMediaModalVisible(false)}>
-              <MaterialCommunityIcons name="close-circle" size={36} color="#FFF" />
-            </TouchableOpacity>
-            <View style={{ flex: 1, justifyContent: 'center' }}>
-              {(taskData.mediaUrl && (taskData.mediaUrl.includes('.mp4') || taskData.mediaUrl.includes('.mov'))) ? (
-                <Video source={{ uri: taskData.mediaUrl }} style={{ width: '100%', height: 300 }} controls resizeMode="contain" />
               ) : (
-                <Image source={{ uri: taskData.mediaUrl }} style={{ width: '100%', height: '80%' }} resizeMode="contain" />
+                <>
+                  <Text style={styles.inputLabel}>Internal Note (For Admin) *</Text>
+                  <TextInput
+                    style={[
+                      styles.textArea,
+                      focusedField === 'admin' && { borderColor: theme.primary, borderWidth: 1.5 },
+                    ]}
+                    placeholder="e.g. Changed the O-ring, need to order more supplies..."
+                    placeholderTextColor={theme.textMuted}
+                    multiline
+                    textAlignVertical="top"
+                    value={workerNoteForAdmin}
+                    onChangeText={setWorkerNoteForAdmin}
+                    onFocus={() => setFocusedField('admin')}
+                    onBlur={() => setFocusedField(null)}
+                    editable={!isPending}
+                  />
+
+                  <Text style={styles.inputLabel}>Public Update (For Resident) *</Text>
+                  <TextInput
+                    style={[
+                      styles.textArea,
+                      { marginBottom: 20 },
+                      focusedField === 'resident' && {
+                        borderColor: theme.primary,
+                        borderWidth: 1.5,
+                      },
+                    ]}
+                    placeholder="e.g. The leak is fixed and water is turned back on."
+                    placeholderTextColor={theme.textMuted}
+                    multiline
+                    textAlignVertical="top"
+                    value={workerNoteForResident}
+                    onChangeText={setWorkerNoteForResident}
+                    onFocus={() => setFocusedField('resident')}
+                    onBlur={() => setFocusedField(null)}
+                    editable={!isPending}
+                  />
+
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    style={[styles.completeBtn, isPending && { opacity: 0.7 }]}
+                    onPress={handleCompleteJob}
+                    disabled={isPending}
+                  >
+                    {isPending ? (
+                      <ActivityIndicator color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <MaterialCommunityIcons
+                          name="check-circle-outline"
+                          size={21}
+                          color="#FFFFFF"
+                          style={{ marginRight: 8 }}
+                        />
+                        <Text style={styles.completeBtnText}>MARK AS COMPLETED</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                </>
               )}
             </View>
-          </SafeAreaView>
-        </Modal>
+          </Animated.View>
+        </Animated.ScrollView>
 
+        {/* MEDIA MODAL VIEWER */}
+        <Modal
+          visible={mediaModalVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setMediaModalVisible(false)}
+        >
+          <View style={styles.mediaModalContainer}>
+            <TouchableOpacity
+              style={[styles.mediaModalCloseBtn, { top: Math.max(insets.top + 10, 24) }]}
+              onPress={() => setMediaModalVisible(false)}
+            >
+              <MaterialCommunityIcons name="close-circle" size={36} color="#FFFFFF" />
+            </TouchableOpacity>
+            <View style={styles.mediaModalCenter}>
+              {isVideo ? (
+                <Video
+                  source={{ uri: taskData.mediaUrl }}
+                  style={{ width: '100%', height: 300 }}
+                  controls
+                  resizeMode="contain"
+                />
+              ) : (
+                <Image
+                  source={{ uri: taskData.mediaUrl }}
+                  style={{ width: '100%', height: '80%' }}
+                  resizeMode="contain"
+                />
+              )}
+            </View>
+          </View>
+        </Modal>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 };
 
-const getStyles = (theme: ThemeColors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.background },
-  header: { padding: 24, flexDirection: 'row', alignItems: 'center', backgroundColor: theme.surface, borderBottomWidth: 1, borderBottomColor: theme.border, paddingTop: Platform.OS === 'ios' ? 20 : 40 },
-  backBtn: { marginRight: 16 },
-  headerTitle: { fontSize: 22, fontWeight: '800', color: theme.textMain },
-  scrollContent: { padding: 20, paddingBottom: 40 },
-  
-  card: { backgroundColor: theme.surface, padding: 20, borderRadius: 16, elevation: 2, marginBottom: 20, shadowColor: theme.shadow, shadowOffset: { width: 0, height: 4 }, shadowOpacity: theme.mode === 'dark' ? 0.2 : 0.05, shadowRadius: 8 },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  ticketId: { fontSize: 14, fontWeight: '800', color: theme.primary },
-  timeBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.primaryLight, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  timeText: { color: theme.primary, fontSize: 12, fontWeight: '700', marginLeft: 4 },
-  title: { fontSize: 22, fontWeight: '700', color: theme.textMain, marginBottom: 12 },
-  description: { fontSize: 15, color: theme.textMuted, lineHeight: 22 },
-  
-  mediaThumbnail: { width: '100%', height: 220, borderRadius: 12, backgroundColor: theme.border, borderWidth: 1, borderColor: theme.border },
-  playIconOverlay: { position: 'absolute', top: '40%', left: '42%', backgroundColor: 'rgba(0,0,0,0.6)', padding: 12, borderRadius: 50 },
+const getStyles = (theme: ThemeColors) => {
+  const cardElevation = getCardElevation(theme);
 
-  instructionBox: { marginTop: 16, backgroundColor: theme.primaryLight, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: theme.primary + '40' },
-  instructionLabel: { fontWeight: 'bold', color: theme.primary, fontSize: 13, textTransform: 'uppercase' },
-  instructionText: { color: theme.textMain, fontSize: 14, lineHeight: 20 },
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: theme.background },
+    scrollContent: { paddingHorizontal: 18, paddingBottom: 40 },
 
-  divider: { height: 1, backgroundColor: theme.border, marginVertical: 16 },
-  sectionTitle: { fontSize: 13, fontWeight: '700', color: theme.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 12 },
-  residentInfo: { flexDirection: 'row', alignItems: 'center' },
-  residentDetails: { flex: 1, marginLeft: 12 },
-  residentName: { fontSize: 16, fontWeight: '700', color: theme.textMain },
-  residentFlat: { fontSize: 14, color: theme.textMuted, marginTop: 2 },
-  
-  sectionLabel: { fontSize: 14, fontWeight: '700', color: theme.textMain, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 12, marginLeft: 4, marginTop: 10 },
-  actionCard: { backgroundColor: theme.surface, padding: 20, borderRadius: 16, elevation: 2, shadowColor: theme.shadow, shadowOffset: { width: 0, height: 4 }, shadowOpacity: theme.mode === 'dark' ? 0.2 : 0.05, shadowRadius: 8 },
-  
-  inputLabel: { fontSize: 13, fontWeight: 'bold', color: theme.textMuted, marginBottom: 8, marginLeft: 4 },
-  textArea: { backgroundColor: theme.background, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: theme.border, fontSize: 15, color: theme.textMain, minHeight: 90, marginBottom: 20 },
-  
-  completeBtn: { flexDirection: 'row', backgroundColor: theme.status.resolved, padding: 18, borderRadius: 12, alignItems: 'center', justifyContent: 'center', shadowColor: theme.status.resolved, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 5 },
-  completeBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: 'bold', letterSpacing: 1 },
+    headerStatusBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 9,
+      paddingVertical: 4.5,
+      borderRadius: 8,
+      gap: 5,
+    },
+    statusDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+    },
+    headerStatusText: {
+      fontSize: 11,
+      fontWeight: '800',
+      textTransform: 'uppercase',
+    },
 
-  // Styles for Read-Only Completed State
-  resolvedBadgeBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.status.resolved + '15', padding: 14, borderRadius: 12, marginBottom: 20, borderWidth: 1, borderColor: theme.status.resolved },
-  resolvedBadgeText: { color: theme.status.resolved, fontSize: 15, fontWeight: 'bold', marginLeft: 8 },
-  readOnlyBox: { backgroundColor: theme.background, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: theme.border, marginBottom: 20 },
-  readOnlyText: { fontSize: 15, color: theme.textMain, lineHeight: 22 },
-});
+    card: {
+      ...cardElevation,
+      padding: 18,
+      borderRadius: 18,
+      marginBottom: 18,
+    },
+    cardHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 10,
+    },
+    ticketId: { fontSize: 13, fontWeight: '800', color: theme.primary, letterSpacing: 0.4 },
+    timeBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.primaryLight,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 7,
+    },
+    timeText: { color: theme.primary, fontSize: 11.5, fontWeight: '700', marginLeft: 4 },
+    title: {
+      fontSize: 19,
+      fontWeight: '800',
+      color: theme.textMain,
+      marginBottom: 8,
+      lineHeight: 25,
+    },
+    description: { fontSize: 14.5, color: theme.textMuted, lineHeight: 22 },
+
+    mediaSection: { marginTop: 18 },
+    subSectionLabel: {
+      fontSize: 11.5,
+      fontWeight: '700',
+      color: theme.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.6,
+      marginBottom: 8,
+    },
+    mediaWrapper: {
+      borderRadius: 14,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: theme.cardBorder,
+    },
+    mediaThumbnail: {
+      width: '100%',
+      height: 205,
+      backgroundColor: theme.border,
+    },
+    playIconOverlay: {
+      position: 'absolute',
+      top: '38%',
+      left: '42%',
+      backgroundColor: 'rgba(15, 23, 42, 0.72)',
+      padding: 12,
+      borderRadius: 50,
+    },
+    expandBadge: {
+      position: 'absolute',
+      bottom: 10,
+      right: 10,
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: 'rgba(15, 23, 42, 0.75)',
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 16,
+      gap: 4,
+    },
+    expandText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' },
+
+    instructionBox: {
+      marginTop: 16,
+      backgroundColor: theme.primaryLight,
+      padding: 14,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: theme.primary + '35',
+    },
+    instructionHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 5,
+    },
+    instructionLabel: {
+      fontWeight: '800',
+      color: theme.primary,
+      fontSize: 12,
+      textTransform: 'uppercase',
+      letterSpacing: 0.4,
+    },
+    instructionText: { color: theme.textMain, fontSize: 14, lineHeight: 20 },
+
+    divider: { height: 1, backgroundColor: theme.border, marginVertical: 16 },
+    residentInfo: { flexDirection: 'row', alignItems: 'center' },
+    residentIconBox: {
+      width: 44,
+      height: 44,
+      borderRadius: 13,
+      backgroundColor: theme.primaryLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    residentDetails: { flex: 1, marginLeft: 12 },
+    residentName: { fontSize: 15.5, fontWeight: '700', color: theme.textMain },
+    residentFlat: { fontSize: 13, color: theme.textMuted, marginTop: 2, fontWeight: '500' },
+
+    sectionLabel: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: theme.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.8,
+      marginBottom: 10,
+      marginLeft: 4,
+    },
+    actionCard: {
+      ...cardElevation,
+      padding: 18,
+      borderRadius: 18,
+    },
+
+    inputLabel: {
+      fontSize: 12.5,
+      fontWeight: '700',
+      color: theme.textMuted,
+      marginBottom: 7,
+      marginLeft: 2,
+    },
+    textArea: {
+      backgroundColor: theme.background,
+      padding: 14,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: theme.border,
+      fontSize: 14.5,
+      color: theme.textMain,
+      minHeight: 88,
+      marginBottom: 16,
+    },
+
+    completeBtn: {
+      flexDirection: 'row',
+      backgroundColor: theme.semantic.success,
+      paddingVertical: 16,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      shadowColor: theme.semantic.success,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.28,
+      shadowRadius: 8,
+      elevation: 4,
+    },
+    completeBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800', letterSpacing: 0.6 },
+
+    // Read-Only Completed State
+    resolvedBadgeBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.semantic.successLight,
+      padding: 13,
+      borderRadius: 12,
+      marginBottom: 18,
+      borderWidth: 1,
+      borderColor: theme.semantic.success + '45',
+    },
+    resolvedBadgeText: {
+      color: theme.semantic.success,
+      fontSize: 14.5,
+      fontWeight: '800',
+      marginLeft: 8,
+    },
+    readOnlyBox: {
+      backgroundColor: theme.background,
+      padding: 14,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: theme.border,
+      marginBottom: 14,
+    },
+    readOnlyText: { fontSize: 14.5, color: theme.textMain, lineHeight: 21 },
+
+    // Empty State
+    emptyCard: {
+      ...cardElevation,
+      padding: 28,
+      borderRadius: 16,
+      alignItems: 'center',
+      borderStyle: 'dashed',
+    },
+    emptyTitle: { fontSize: 15, fontWeight: '700', color: theme.textMain, marginTop: 10 },
+    emptySub: { fontSize: 12.5, color: theme.textMuted, textAlign: 'center', marginTop: 4 },
+
+    // Media Modal
+    mediaModalContainer: {
+      flex: 1,
+      backgroundColor: '#000000',
+    },
+    mediaModalCloseBtn: {
+      position: 'absolute',
+      right: 20,
+      zIndex: 10,
+    },
+    mediaModalCenter: {
+      flex: 1,
+      justifyContent: 'center',
+    },
+  });
+};
 
 export default WorkerTaskDetailsScreen;

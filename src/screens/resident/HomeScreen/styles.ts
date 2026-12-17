@@ -1,114 +1,366 @@
-import { StyleSheet, Platform } from 'react-native';
-import { ThemeColors } from '../../../theme/colors';
+import { StyleSheet } from 'react-native';
+import { ThemeColors, getCardElevation } from '../../../theme/colors';
 
-export const getStyles = (theme: ThemeColors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.background },
-  
-  // ==========================================
-  // HEADER SECTION
-  // ==========================================
-  header: {
-    paddingHorizontal: 24,
-    paddingTop: Platform.OS === 'ios' ? 20 : 40, // 🔥 Match MyVisitors padding
-    paddingBottom: 20,
-    backgroundColor: theme.surface,              // 🔥 Match MyVisitors background
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center'
-  },
-  headerTextContainer: { 
-    flex: 1, 
-    marginRight: 16 
-  },
-  greeting: { 
-    fontSize: 26,            // 🔥 Match MyVisitors Title Size
-    fontWeight: '800', 
-    color: theme.textMain, 
-    // 🔥 Yahan se lineHeight aur baki saari restricting properties hata di hain
-  },
-  subtitle: { fontSize: 14, color: theme.textMuted, marginTop: 4, fontWeight: '600' },
-  profileBtn: { padding: 4 },
-  
-  scrollContent: { paddingHorizontal: 20, paddingBottom: 100 },
-  
-  // ==========================================
-  // ALERT STRIP
-  // ==========================================
-  alertStrip: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: '#10B98115',
-    padding: 14, borderRadius: 12, marginBottom: 24, borderWidth: 1, borderColor: '#10B98130'
-  },
-  alertText: { marginLeft: 8, fontSize: 14, fontWeight: '600', color: '#059669' },
+export const getStyles = (theme: ThemeColors) => {
+  const cardElevation = getCardElevation(theme);
 
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: theme.textMain, marginBottom: 16 },
-  
-  // ==========================================
-  // QUICK ACTION GRID
-  // ==========================================
-  gridContainer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 24 },
-  gridItem: { width: '48%', marginBottom: 16 },
-  actionCard: {
-    backgroundColor: theme.surface, padding: 16, borderRadius: 16, alignItems: 'center',
-    shadowColor: theme.shadow, shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: theme.mode === 'dark' ? 0.2 : 0.04, shadowRadius: 8, elevation: 2, borderWidth: 1, borderColor: theme.border
-  },
-  iconWrapper: { width: 56, height: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  actionTitle: { fontSize: 13, fontWeight: '700', color: theme.textMain, textAlign: 'center' },
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: theme.background },
 
-  // ==========================================
-  // SKELETON & EMPTY STATES
-  // ==========================================
-  skeletonCard: { padding: 20, borderRadius: 16, marginBottom: 16 },
-  skeletonLine: { height: 16, borderRadius: 8 },
-  emptyStateCard: {
-    backgroundColor: theme.surface, padding: 30, borderRadius: 16, alignItems: 'center',
-    borderWidth: 1, borderColor: theme.border, borderStyle: 'dashed'
-  },
-  emptyStateText: { marginTop: 8, fontSize: 14, color: theme.textMuted, fontWeight: '600' },
+    profileBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 12,
+      backgroundColor: theme.primaryLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: theme.primary + '35',
+    },
+    profileInitials: {
+      fontSize: 13.5,
+      fontWeight: '800',
+      color: theme.primary,
+    },
 
-  // ==========================================
-  // 🔥 NEW: ACTIVE VISITOR CARD
-  // ==========================================
-  activeVisitorCard: {
-    backgroundColor: theme.surface, padding: 20, borderRadius: 16, marginBottom: 24,
-    borderWidth: 2, borderColor: theme.primary + '50', elevation: 4,
-    shadowColor: theme.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 8
-  },
-  activeVisitorHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  pulseDot: { width: 10, height: 10, borderRadius: 5, marginRight: 8 },
-  activeVisitorTitle: { fontSize: 13, fontWeight: '700', color: theme.textMuted, textTransform: 'uppercase' },
-  visitorName: { fontSize: 24, fontWeight: '800', color: theme.textMain, marginBottom: 4 },
-  visitorType: { fontSize: 14, color: theme.textMuted, fontWeight: '500' },
-  passcodeBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.primaryLight + '30', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, marginTop: 12, alignSelf: 'flex-start', borderWidth: 1, borderColor: theme.primary, borderStyle: 'dashed' },
-  passcodeLabel: { fontSize: 11, color: theme.primary, fontWeight: 'bold', marginRight: 8 },
-  passcodeText: { fontSize: 18, color: theme.primary, fontWeight: '900', letterSpacing: 2 },
-  
-  // 🔥 NAYE STYLES YAHAN HAIN (Approve/Deny Buttons ke liye)
-  visitorActionRow: { flexDirection: 'row', marginTop: 16, justifyContent: 'space-between' },
-  visitorActionBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderRadius: 12, borderWidth: 1.5 },
-  denyBtn: { borderColor: '#EF4444', backgroundColor: '#EF444410', marginRight: 8 },
-  approveBtn: { borderColor: '#10B981', backgroundColor: '#10B981', marginLeft: 8 },
-  visitorActionText: { fontSize: 14, fontWeight: '800', marginLeft: 6, letterSpacing: 0.5 },
+    scrollContent: { paddingHorizontal: 18, paddingBottom: 36 },
 
-  // ==========================================
-  // 🔥 NEW: NOTICES & TICKETS SNIPPETS
-  // ==========================================
-  noticeSnippetCard: {
-    backgroundColor: theme.surface, padding: 16, borderRadius: 16, marginRight: 12,
-    width: 240, borderWidth: 1, borderColor: theme.border, elevation: 1
-  },
-  noticeBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, alignSelf: 'flex-start', marginBottom: 8 },
-  noticeBadgeText: { fontSize: 10, fontWeight: 'bold', textTransform: 'uppercase' },
-  noticeSnippetTitle: { fontSize: 15, fontWeight: '700', color: theme.textMain, marginBottom: 4 },
-  noticeSnippetDesc: { fontSize: 12, color: theme.textMuted, lineHeight: 18 },
+    // ==========================================
+    // ALERT STRIPS
+    // ==========================================
+    alertStrip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.semantic.successLight,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      borderRadius: 14,
+      marginBottom: 20,
+      borderWidth: 1,
+      borderColor: theme.semantic.success + '35',
+    },
+    alertText: {
+      marginLeft: 9,
+      fontSize: 13.5,
+      fontWeight: '700',
+      color: theme.semantic.success,
+      flex: 1,
+    },
 
-  ticketSnippet: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    backgroundColor: theme.surface, padding: 16, borderRadius: 12, marginBottom: 12,
-    borderWidth: 1, borderColor: theme.border
-  },
-  ticketSnippetTitle: { fontSize: 15, fontWeight: '600', color: theme.textMain, marginBottom: 4 },
-  
-  // Status badge for recent tickets list
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 } 
-});
+    dangerAlertStrip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.semantic.dangerLight,
+      padding: 14,
+      borderRadius: 16,
+      marginBottom: 20,
+      borderWidth: 1,
+      borderColor: theme.semantic.danger + '40',
+    },
+    dangerIconBox: {
+      width: 38,
+      height: 38,
+      borderRadius: 11,
+      backgroundColor: theme.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    dangerAlertLabel: {
+      fontSize: 11,
+      fontWeight: '800',
+      color: theme.semantic.danger,
+      textTransform: 'uppercase',
+      marginBottom: 2,
+      letterSpacing: 0.6,
+    },
+    dangerAlertTitle: {
+      fontSize: 14.5,
+      color: theme.textMain,
+      fontWeight: '700',
+      lineHeight: 20,
+    },
+
+    sectionHeaderRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    sectionTitle: {
+      fontSize: 12.5,
+      fontWeight: '700',
+      color: theme.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.8,
+      marginBottom: 12,
+    },
+    viewAllText: {
+      fontSize: 12.5,
+      color: theme.primary,
+      fontWeight: '700',
+    },
+
+    // ==========================================
+    // QUICK ACTION GRID
+    // ==========================================
+    gridContainer: { marginBottom: 22 },
+    featuredActionCard: {
+      ...cardElevation,
+      width: '100%',
+      padding: 14,
+      borderRadius: 16,
+      marginBottom: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    featuredActionLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flex: 1,
+      paddingRight: 8,
+    },
+    featuredActionTitle: {
+      fontSize: 15.5,
+      fontWeight: '800',
+      color: theme.textMain,
+    },
+    featuredActionSub: {
+      fontSize: 12,
+      color: theme.textMuted,
+      marginTop: 2,
+      fontWeight: '500',
+    },
+
+    twoColRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      width: '100%',
+    },
+    halfActionCard: {
+      ...cardElevation,
+      width: '48%',
+      padding: 16,
+      borderRadius: 16,
+      alignItems: 'center',
+    },
+    iconWrapper: {
+      width: 50,
+      height: 50,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 10,
+    },
+    actionTitle: {
+      fontSize: 13.5,
+      fontWeight: '700',
+      color: theme.textMain,
+      textAlign: 'center',
+    },
+
+    // ==========================================
+    // EMPTY STATE
+    // ==========================================
+    emptyStateCard: {
+      ...cardElevation,
+      padding: 26,
+      borderRadius: 16,
+      alignItems: 'center',
+      borderStyle: 'dashed',
+    },
+    emptyStateText: {
+      marginTop: 8,
+      fontSize: 14.5,
+      color: theme.textMain,
+      fontWeight: '700',
+    },
+    emptyStateSub: {
+      marginTop: 3,
+      fontSize: 12.5,
+      color: theme.textMuted,
+    },
+
+    // ==========================================
+    // ACTIVE VISITOR CARD
+    // ==========================================
+    activeVisitorCard: {
+      ...cardElevation,
+      padding: 18,
+      borderRadius: 18,
+      marginBottom: 20,
+      borderWidth: 1.5,
+      borderColor: theme.primary + '55',
+    },
+    activeVisitorHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 10,
+    },
+    visitorStatusPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 8,
+    },
+    pulseDot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
+    activeVisitorTitle: {
+      fontSize: 11,
+      fontWeight: '800',
+      textTransform: 'uppercase',
+      letterSpacing: 0.5,
+    },
+    visitorName: {
+      fontSize: 22,
+      fontWeight: '800',
+      color: theme.textMain,
+      marginBottom: 3,
+    },
+    visitorType: {
+      fontSize: 13.5,
+      color: theme.textMuted,
+      fontWeight: '600',
+    },
+    passcodeBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.primaryLight,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 10,
+      marginTop: 12,
+      alignSelf: 'flex-start',
+      borderWidth: 1,
+      borderColor: theme.primary,
+      borderStyle: 'dashed',
+    },
+    passcodeLabel: {
+      fontSize: 11,
+      color: theme.primary,
+      fontWeight: '800',
+      marginRight: 8,
+      letterSpacing: 0.5,
+    },
+    passcodeText: {
+      fontSize: 17,
+      color: theme.primary,
+      fontWeight: '900',
+      letterSpacing: 2,
+    },
+
+    visitorActionRow: {
+      flexDirection: 'row',
+      marginTop: 16,
+      justifyContent: 'space-between',
+    },
+    visitorActionBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 12,
+      borderRadius: 12,
+      borderWidth: 1.5,
+    },
+    denyBtn: {
+      borderColor: theme.semantic.danger + '60',
+      backgroundColor: theme.semantic.dangerLight,
+      marginRight: 8,
+    },
+    approveBtn: {
+      borderColor: theme.semantic.success,
+      backgroundColor: theme.semantic.success,
+      marginLeft: 8,
+    },
+    visitorActionText: {
+      fontSize: 13.5,
+      fontWeight: '800',
+      marginLeft: 6,
+      letterSpacing: 0.5,
+    },
+
+    // ==========================================
+    // NOTICES & TICKETS SNIPPETS
+    // ==========================================
+    noticeSnippetCard: {
+      ...cardElevation,
+      padding: 15,
+      borderRadius: 16,
+      marginRight: 12,
+      width: 235,
+    },
+    noticeCardTop: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 8,
+    },
+    noticeBadge: {
+      paddingHorizontal: 8,
+      paddingVertical: 3.5,
+      borderRadius: 6,
+    },
+    noticeBadgeText: {
+      fontSize: 10,
+      fontWeight: '800',
+      textTransform: 'uppercase',
+    },
+    noticeDateText: {
+      fontSize: 11.5,
+      color: theme.textMuted,
+      fontWeight: '600',
+    },
+    noticeSnippetTitle: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: theme.textMain,
+      marginBottom: 4,
+    },
+    noticeSnippetDesc: {
+      fontSize: 12.5,
+      color: theme.textMuted,
+      lineHeight: 18,
+    },
+
+    ticketSnippet: {
+      ...cardElevation,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      padding: 15,
+      borderRadius: 14,
+      marginBottom: 10,
+    },
+    ticketSnippetTitle: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: theme.textMain,
+      marginBottom: 3,
+    },
+    ticketCategoryText: {
+      fontSize: 12,
+      color: theme.textMuted,
+      fontWeight: '600',
+    },
+
+    statusBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: 8,
+      gap: 5,
+    },
+    statusDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+    },
+    statusText: {
+      fontSize: 10.5,
+      fontWeight: '800',
+      textTransform: 'uppercase',
+    },
+  });
+};

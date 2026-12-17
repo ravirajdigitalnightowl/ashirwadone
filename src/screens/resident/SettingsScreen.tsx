@@ -1,5 +1,3 @@
-
-
 import React, { useContext, useState } from 'react';
 import { View, Text, SafeAreaView, TouchableOpacity, Switch, StyleSheet, ScrollView, Platform } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';

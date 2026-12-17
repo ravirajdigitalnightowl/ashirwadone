@@ -1,17 +1,40 @@
 import React, { useContext } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, RefreshControl, Alert
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ActivityIndicator,
+  RefreshControl,
+  Alert,
+  StatusBar,
 } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { ThemeContext } from '../../context/ThemeContext';
+import { ThemeColors, getCardElevation } from '../../theme/colors';
+import { CollapsibleHeader, useCollapsibleHeader } from '../../components/CollapsibleHeader';
+import { SkeletonList } from '../../components/SkeletonCard';
 import { superAdminService } from '../../services/superAdminService';
+
+const getInitials = (name?: string) => {
+  if (!name) return 'A';
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+};
 
 const SocietyDetailsScreen = ({ route, navigation }: any) => {
   const { societyId } = route.params;
-  const { theme } = useContext(ThemeContext);
+  const { theme, isDarkMode } = useContext(ThemeContext);
+  const styles = getStyles(theme);
   const queryClient = useQueryClient();
+  const { translateY, scrollHandler, contentTopPadding } = useCollapsibleHeader();
 
   const { data, isLoading, isRefetching, refetch } = useQuery({
     queryKey: ['societyDetails', societyId],
@@ -31,6 +54,8 @@ const SocietyDetailsScreen = ({ route, navigation }: any) => {
     },
   });
 
+  const { society, admin, stats } = data || {};
+
   const handleToggleStatus = () => {
     const isCurrentlyActive = society?.isActive;
     Alert.alert(
@@ -49,187 +74,486 @@ const SocietyDetailsScreen = ({ route, navigation }: any) => {
     );
   };
 
-  if (isLoading) {
-    return (
-      <View style={[styles.center, { backgroundColor: theme.background }]}>
-        <ActivityIndicator size="large" color={theme.primary} />
-      </View>
-    );
-  }
-
-  const { society, admin, stats } = data || {};
+  const isActive = society?.isActive;
+  const statusColor = isActive ? theme.semantic.success : theme.semantic.danger;
+  const statusBg = isActive ? theme.semantic.successLight : theme.semantic.dangerLight;
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <MaterialCommunityIcons name="arrow-left" size={24} color={theme.textMain} />
-        </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: theme.textMain }]} numberOfLines={1}>
-          {society?.name || 'Society Details'}
-        </Text>
-        <TouchableOpacity onPress={() => navigation.navigate('EditSocietyScreen', { society })}>
-          <MaterialCommunityIcons name="pencil-outline" size={22} color={theme.primary} />
-        </TouchableOpacity>
-      </View>
+    <View style={styles.container}>
+      <StatusBar
+        barStyle={isDarkMode ? 'light-content' : 'dark-content'}
+        backgroundColor={theme.surface}
+      />
 
-      <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: 30 }}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
-      >
-        {/* Society Address & Status */}
-        <View style={[styles.card, { backgroundColor: theme.surface }]}>
-          <View style={styles.rowBetween}>
-            <Text style={[styles.cardTitle, { color: theme.textMain }]}>{society?.name}</Text>
-            <View style={[styles.badge, { backgroundColor: society?.isActive ? '#E8F5E9' : '#FFEBEE' }]}>
-              <Text style={{ color: society?.isActive ? '#2E7D32' : '#C62828', fontSize: 12, fontWeight: '700' }}>
-                {society?.isActive ? 'Active' : 'Suspended'}
-              </Text>
-            </View>
-          </View>
-          <Text style={[styles.subText, { color: theme.textMuted, marginTop: 6 }]}>
-            {society?.fullAddress}, {society?.city}, {society?.state} - {society?.pincode}
-          </Text>
+      <CollapsibleHeader
+        title={society?.name || 'Society Details'}
+        subtitle={
+          society?.city && society?.state
+            ? `${society.city}, ${society.state}`
+            : 'Society Overview & Stats'
+        }
+        onBack={() => navigation.goBack()}
+        translateY={translateY}
+        rightElement={
+          society ? (
+            <TouchableOpacity
+              onPress={() => navigation.navigate('EditSocietyScreen', { society })}
+              activeOpacity={0.75}
+              style={styles.editHeaderBtn}
+            >
+              <MaterialCommunityIcons name="pencil-outline" size={18} color={theme.primary} />
+            </TouchableOpacity>
+          ) : null
+        }
+      />
+
+      {isLoading && !isRefetching ? (
+        <View style={{ paddingTop: contentTopPadding, paddingHorizontal: 18 }}>
+          <SkeletonList count={2} variant="stat" />
+          <SkeletonList count={3} />
         </View>
-
-        {/* Admin Info */}
-        <View style={[styles.card, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.sectionLabel, { color: theme.textMuted }]}>SOCIETY ADMIN</Text>
-          {admin ? (
-            <>
-              <Text style={[styles.adminName, { color: theme.textMain }]}>{admin.name}</Text>
-              <Text style={[styles.subText, { color: theme.textMuted }]}>{admin.email} • {admin.phone}</Text>
-            </>
-          ) : (
-            <Text style={[styles.subText, { color: theme.textMuted }]}>No admin assigned</Text>
-          )}
-        </View>
-
-        {/* People Stats (Residents & Workers) */}
-        <View style={styles.twoCol}>
-          <View style={[styles.miniCard, { backgroundColor: theme.surface }]}>
-            <MaterialCommunityIcons name="home-account" size={24} color="#0EA5E9" />
-            <Text style={[styles.bigNum, { color: theme.textMain }]}>{stats?.residents?.total ?? 0}</Text>
-            <Text style={[styles.miniTitle, { color: theme.textMain }]}>Residents</Text>
-            <Text style={[styles.miniSub, { color: theme.textMuted }]}>{stats?.residents?.active ?? 0} Active</Text>
-          </View>
-
-          <View style={[styles.miniCard, { backgroundColor: theme.surface }]}>
-            <MaterialCommunityIcons name="account-hard-hat" size={24} color="#F59E0B" />
-            <Text style={[styles.bigNum, { color: theme.textMain }]}>{stats?.workers?.total ?? 0}</Text>
-            <Text style={[styles.miniTitle, { color: theme.textMain }]}>Workers</Text>
-            <Text style={[styles.miniSub, { color: '#16A34A', fontWeight: '600' }]}>
-              {stats?.workers?.onDuty ?? 0} On Duty
-            </Text>
-          </View>
-        </View>
-
-        {/* Tickets Breakdown */}
-        <View style={[styles.card, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.sectionLabel, { color: theme.textMuted }]}>COMPLAINTS / TICKETS</Text>
-          <View style={styles.ticketRow}>
-            <View style={styles.ticketItem}>
-              <Text style={[styles.ticketNum, { color: '#EF4444' }]}>{stats?.tickets?.pending ?? 0}</Text>
-              <Text style={[styles.miniSub, { color: theme.textMuted }]}>Pending</Text>
-            </View>
-            <View style={styles.ticketItem}>
-              <Text style={[styles.ticketNum, { color: '#F59E0B' }]}>{stats?.tickets?.inProgress ?? 0}</Text>
-              <Text style={[styles.miniSub, { color: theme.textMuted }]}>In-Progress</Text>
-            </View>
-            <View style={styles.ticketItem}>
-              <Text style={[styles.ticketNum, { color: '#10B981' }]}>{stats?.tickets?.resolved ?? 0}</Text>
-              <Text style={[styles.miniSub, { color: theme.textMuted }]}>Resolved</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Operations Summary */}
-        <View style={[styles.card, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.sectionLabel, { color: theme.textMuted }]}>OPERATIONS</Text>
-          <View style={[styles.opsRow, { borderBottomColor: theme.border }]}>
-            <Text style={[styles.opsLabel, { color: theme.textMain }]}>Active Visitors Inside</Text>
-            <Text style={[styles.opsValue, { color: theme.primary }]}>{stats?.activeVisitors ?? 0}</Text>
-          </View>
-          <View style={[styles.opsRow, { borderBottomColor: theme.border }]}>
-            <Text style={[styles.opsLabel, { color: theme.textMain }]}>Departments</Text>
-            <Text style={[styles.opsValue, { color: theme.textMain }]}>{stats?.totalDepartments ?? 0}</Text>
-          </View>
-          <View style={[styles.opsRow, { borderBottomWidth: 0 }]}>
-            <Text style={[styles.opsLabel, { color: theme.textMain }]}>Announcements / Posts</Text>
-            <Text style={[styles.opsValue, { color: theme.textMain }]}>{stats?.totalPosts ?? 0}</Text>
-          </View>
-        </View>
-
-        {/* Suspend / Activate Society Button */}
-        <TouchableOpacity
-          activeOpacity={0.8}
-          disabled={toggleStatusMutation.isPending}
-          onPress={handleToggleStatus}
-          style={[
-            styles.statusBtn,
-            { backgroundColor: society?.isActive ? '#FEE2E2' : '#DCFCE7' },
-          ]}
+      ) : (
+        <Animated.ScrollView
+          onScroll={scrollHandler}
+          scrollEventThrottle={16}
+          contentContainerStyle={[styles.scrollContent, { paddingTop: contentTopPadding }]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefetching}
+              onRefresh={refetch}
+              progressViewOffset={contentTopPadding}
+              tintColor={theme.primary}
+            />
+          }
         >
-          {toggleStatusMutation.isPending ? (
-            <ActivityIndicator size="small" color={society?.isActive ? '#DC2626' : '#16A34A'} />
-          ) : (
-            <>
+          {/* Society Address & Status */}
+          <Animated.View entering={FadeInDown.duration(320)} style={styles.card}>
+            <View style={styles.rowBetween}>
+              <View style={styles.societyTitleRow}>
+                <View style={styles.societyIconBox}>
+                  <MaterialCommunityIcons name="office-building" size={22} color={theme.primary} />
+                </View>
+                <Text style={styles.cardTitle} numberOfLines={2}>
+                  {society?.name}
+                </Text>
+              </View>
+
+              <View style={[styles.badge, { backgroundColor: statusBg }]}>
+                <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
+                <Text style={[styles.badgeText, { color: statusColor }]}>
+                  {isActive ? 'Active' : 'Suspended'}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.addressBox}>
               <MaterialCommunityIcons
-                name={society?.isActive ? 'block-helper' : 'check-circle-outline'}
-                size={18}
-                color={society?.isActive ? '#DC2626' : '#16A34A'}
+                name="map-marker-outline"
+                size={16}
+                color={theme.iconMuted}
+                style={{ marginTop: 2 }}
               />
-              <Text
-                style={[
-                  styles.statusBtnText,
-                  { color: society?.isActive ? '#DC2626' : '#16A34A' },
-                ]}
-              >
-                {society?.isActive ? 'Suspend Society' : 'Activate Society'}
+              <Text style={styles.addressText}>
+                {society?.fullAddress}, {society?.city}, {society?.state} - {society?.pincode}
               </Text>
-            </>
-          )}
-        </TouchableOpacity>
-      </ScrollView>
+            </View>
+          </Animated.View>
+
+          {/* Admin Info */}
+          <Animated.View entering={FadeInDown.delay(60).duration(320)} style={styles.card}>
+            <Text style={styles.sectionLabel}>SOCIETY ADMIN</Text>
+            {admin ? (
+              <View style={styles.adminRow}>
+                <View style={styles.adminAvatar}>
+                  <Text style={styles.adminAvatarText}>{getInitials(admin.name)}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.adminName}>{admin.name}</Text>
+                  <Text style={styles.subText} numberOfLines={1}>
+                    {admin.email}
+                  </Text>
+                  {admin.phone ? (
+                    <Text style={styles.subText}>{admin.phone}</Text>
+                  ) : null}
+                </View>
+              </View>
+            ) : (
+              <Text style={styles.subText}>No admin assigned</Text>
+            )}
+          </Animated.View>
+
+          {/* People Stats (Residents & Workers) */}
+          <Animated.View entering={FadeInDown.delay(110).duration(320)} style={styles.twoCol}>
+            <View style={styles.miniCard}>
+              <View style={styles.miniTopRow}>
+                <View style={[styles.miniIconBox, { backgroundColor: theme.semantic.infoLight }]}>
+                  <MaterialCommunityIcons
+                    name="home-account"
+                    size={21}
+                    color={theme.semantic.info}
+                  />
+                </View>
+                <View style={[styles.miniPill, { backgroundColor: theme.semantic.infoLight }]}>
+                  <Text style={[styles.miniPillText, { color: theme.semantic.info }]}>
+                    {stats?.residents?.active ?? 0} Active
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.bigNum}>{stats?.residents?.total ?? 0}</Text>
+              <Text style={styles.miniTitle}>Residents</Text>
+            </View>
+
+            <View style={styles.miniCard}>
+              <View style={styles.miniTopRow}>
+                <View
+                  style={[styles.miniIconBox, { backgroundColor: theme.semantic.warningLight }]}
+                >
+                  <MaterialCommunityIcons
+                    name="account-hard-hat"
+                    size={21}
+                    color={theme.semantic.warning}
+                  />
+                </View>
+                <View style={[styles.miniPill, { backgroundColor: theme.semantic.successLight }]}>
+                  <Text style={[styles.miniPillText, { color: theme.semantic.success }]}>
+                    {stats?.workers?.onDuty ?? 0} On Duty
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.bigNum}>{stats?.workers?.total ?? 0}</Text>
+              <Text style={styles.miniTitle}>Workers</Text>
+            </View>
+          </Animated.View>
+
+          {/* Tickets Breakdown */}
+          <Animated.View entering={FadeInDown.delay(160).duration(320)} style={styles.card}>
+            <Text style={styles.sectionLabel}>COMPLAINTS / TICKETS</Text>
+            <View style={styles.ticketRow}>
+              <View
+                style={[styles.ticketItemBox, { backgroundColor: theme.semantic.dangerLight }]}
+              >
+                <Text style={[styles.ticketNum, { color: theme.semantic.danger }]}>
+                  {stats?.tickets?.pending ?? 0}
+                </Text>
+                <Text style={[styles.ticketLabel, { color: theme.semantic.danger }]}>Pending</Text>
+              </View>
+
+              <View
+                style={[styles.ticketItemBox, { backgroundColor: theme.semantic.warningLight }]}
+              >
+                <Text style={[styles.ticketNum, { color: theme.semantic.warning }]}>
+                  {stats?.tickets?.inProgress ?? 0}
+                </Text>
+                <Text style={[styles.ticketLabel, { color: theme.semantic.warning }]}>
+                  In-Progress
+                </Text>
+              </View>
+
+              <View
+                style={[styles.ticketItemBox, { backgroundColor: theme.semantic.successLight }]}
+              >
+                <Text style={[styles.ticketNum, { color: theme.semantic.success }]}>
+                  {stats?.tickets?.resolved ?? 0}
+                </Text>
+                <Text style={[styles.ticketLabel, { color: theme.semantic.success }]}>
+                  Resolved
+                </Text>
+              </View>
+            </View>
+          </Animated.View>
+
+          {/* Operations Summary */}
+          <Animated.View entering={FadeInDown.delay(210).duration(320)} style={styles.card}>
+            <Text style={styles.sectionLabel}>OPERATIONS</Text>
+
+            <View style={styles.opsRow}>
+              <View style={styles.opsLeft}>
+                <View style={[styles.opsIconBox, { backgroundColor: theme.primaryLight }]}>
+                  <MaterialCommunityIcons
+                    name="account-check-outline"
+                    size={17}
+                    color={theme.primary}
+                  />
+                </View>
+                <Text style={styles.opsLabel}>Active Visitors Inside</Text>
+              </View>
+              <Text style={[styles.opsValue, { color: theme.primary }]}>
+                {stats?.activeVisitors ?? 0}
+              </Text>
+            </View>
+
+            <View style={styles.opsRow}>
+              <View style={styles.opsLeft}>
+                <View style={[styles.opsIconBox, { backgroundColor: theme.semantic.infoLight }]}>
+                  <MaterialCommunityIcons
+                    name="office-building-cog-outline"
+                    size={17}
+                    color={theme.semantic.info}
+                  />
+                </View>
+                <Text style={styles.opsLabel}>Departments</Text>
+              </View>
+              <Text style={styles.opsValue}>{stats?.totalDepartments ?? 0}</Text>
+            </View>
+
+            <View style={[styles.opsRow, { borderBottomWidth: 0, paddingBottom: 2 }]}>
+              <View style={styles.opsLeft}>
+                <View
+                  style={[styles.opsIconBox, { backgroundColor: theme.semantic.warningLight }]}
+                >
+                  <MaterialCommunityIcons
+                    name="bullhorn-outline"
+                    size={17}
+                    color={theme.semantic.warning}
+                  />
+                </View>
+                <Text style={styles.opsLabel}>Announcements / Posts</Text>
+              </View>
+              <Text style={styles.opsValue}>{stats?.totalPosts ?? 0}</Text>
+            </View>
+          </Animated.View>
+
+          {/* Suspend / Activate Society Button */}
+          <Animated.View entering={FadeInDown.delay(260).duration(320)}>
+            <TouchableOpacity
+              activeOpacity={0.82}
+              disabled={toggleStatusMutation.isPending}
+              onPress={handleToggleStatus}
+              style={[
+                styles.statusBtn,
+                {
+                  backgroundColor: isActive
+                    ? theme.semantic.dangerLight
+                    : theme.semantic.successLight,
+                  borderColor: isActive
+                    ? theme.semantic.danger + '40'
+                    : theme.semantic.success + '40',
+                },
+              ]}
+            >
+              {toggleStatusMutation.isPending ? (
+                <ActivityIndicator
+                  size="small"
+                  color={isActive ? theme.semantic.danger : theme.semantic.success}
+                />
+              ) : (
+                <>
+                  <MaterialCommunityIcons
+                    name={isActive ? 'block-helper' : 'check-circle-outline'}
+                    size={18}
+                    color={isActive ? theme.semantic.danger : theme.semantic.success}
+                  />
+                  <Text
+                    style={[
+                      styles.statusBtnText,
+                      { color: isActive ? theme.semantic.danger : theme.semantic.success },
+                    ]}
+                  >
+                    {isActive ? 'Suspend Society' : 'Activate Society'}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </Animated.View>
+        </Animated.ScrollView>
+      )}
     </View>
   );
 };
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, paddingTop: 20 },
-  backBtn: { padding: 4 },
-  headerTitle: { flex: 1, fontSize: 18, fontWeight: '700', marginHorizontal: 12 },
-  card: { padding: 16, borderRadius: 14, marginBottom: 14, elevation: 2 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardTitle: { fontSize: 18, fontWeight: '800', flex: 1 },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
-  sectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, marginBottom: 8 },
-  adminName: { fontSize: 16, fontWeight: '700' },
-  subText: { fontSize: 13, lineHeight: 19 },
-  twoCol: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginBottom: 14 },
-  miniCard: { flex: 1, padding: 16, borderRadius: 14, elevation: 2 },
-  bigNum: { fontSize: 26, fontWeight: '800', marginTop: 8 },
-  miniTitle: { fontSize: 14, fontWeight: '600', marginTop: 2 },
-  miniSub: { fontSize: 12, marginTop: 2 },
-  ticketRow: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 6 },
-  ticketItem: { alignItems: 'center' },
-  ticketNum: { fontSize: 22, fontWeight: '800' },
-  opsRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 0.5 },
-  opsLabel: { fontSize: 14 },
-  opsValue: { fontSize: 15, fontWeight: '700' },
-  statusBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: 12,
-    gap: 8,
-    marginTop: 6,
-  },
-  statusBtnText: { fontSize: 15, fontWeight: '700' },
-});
+const getStyles = (theme: ThemeColors) => {
+  const cardElevation = getCardElevation(theme);
+
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: theme.background },
+    scrollContent: { paddingHorizontal: 18, paddingBottom: 36 },
+
+    editHeaderBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 10,
+      backgroundColor: theme.primaryLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+
+    card: {
+      ...cardElevation,
+      padding: 16,
+      borderRadius: 16,
+      marginBottom: 14,
+    },
+    rowBetween: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-start',
+    },
+    societyTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flex: 1,
+      paddingRight: 10,
+    },
+    societyIconBox: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      backgroundColor: theme.primaryLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 11,
+    },
+    cardTitle: { fontSize: 17, fontWeight: '800', color: theme.textMain, flex: 1 },
+
+    badge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: 8,
+      gap: 5,
+    },
+    statusDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+    },
+    badgeText: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },
+
+    addressBox: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      backgroundColor: theme.background,
+      padding: 11,
+      borderRadius: 11,
+      borderWidth: 1,
+      borderColor: theme.border,
+      marginTop: 12,
+      gap: 7,
+    },
+    addressText: {
+      flex: 1,
+      fontSize: 13,
+      lineHeight: 19,
+      color: theme.textMuted,
+      fontWeight: '500',
+    },
+
+    sectionLabel: {
+      fontSize: 11.5,
+      fontWeight: '700',
+      letterSpacing: 0.8,
+      color: theme.textMuted,
+      marginBottom: 10,
+    },
+
+    adminRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    adminAvatar: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      backgroundColor: theme.primaryLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 12,
+    },
+    adminAvatarText: {
+      fontSize: 15,
+      fontWeight: '800',
+      color: theme.primary,
+    },
+    adminName: { fontSize: 15.5, fontWeight: '700', color: theme.textMain, marginBottom: 2 },
+    subText: { fontSize: 12.5, lineHeight: 18, color: theme.textMuted, fontWeight: '500' },
+
+    twoCol: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginBottom: 14,
+    },
+    miniCard: {
+      ...cardElevation,
+      width: '48.2%',
+      padding: 15,
+      borderRadius: 16,
+    },
+    miniTopRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    miniIconBox: {
+      width: 38,
+      height: 38,
+      borderRadius: 11,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    miniPill: {
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 7,
+    },
+    miniPillText: {
+      fontSize: 10.5,
+      fontWeight: '800',
+    },
+    bigNum: { fontSize: 25, fontWeight: '900', color: theme.textMain },
+    miniTitle: { fontSize: 13.5, fontWeight: '600', color: theme.textMuted, marginTop: 2 },
+
+    ticketRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    ticketItemBox: {
+      flex: 1,
+      alignItems: 'center',
+      paddingVertical: 12,
+      borderRadius: 12,
+    },
+    ticketNum: { fontSize: 21, fontWeight: '900' },
+    ticketLabel: { fontSize: 11.5, fontWeight: '700', marginTop: 2 },
+
+    opsRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingVertical: 11,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.border,
+    },
+    opsLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    opsIconBox: {
+      width: 32,
+      height: 32,
+      borderRadius: 9,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    opsLabel: { fontSize: 14, fontWeight: '600', color: theme.textMain },
+    opsValue: { fontSize: 15, fontWeight: '800', color: theme.textMain },
+
+    statusBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 15,
+      borderRadius: 14,
+      borderWidth: 1,
+      gap: 8,
+      marginTop: 4,
+    },
+    statusBtnText: { fontSize: 15, fontWeight: '800', letterSpacing: 0.3 },
+  });
+};
 
 export default SocietyDetailsScreen;

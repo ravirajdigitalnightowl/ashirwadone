@@ -1,135 +1,45 @@
-// import React, { useContext } from 'react';
-// import { View, Text, SafeAreaView, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, RefreshControl, Switch, Platform } from 'react-native';
-// import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-// import { ThemeContext } from '../../context/ThemeContext';
-// import { AuthContext } from '../../context/AuthContext';
-// import { useGetSocieties, useToggleSocietyStatus } from '../../hooks/useSuperAdmin';
-
-// const SuperAdminDashboardScreen = ({ navigation }: any) => {
-//   const { theme } = useContext(ThemeContext);
-//   const styles = getStyles(theme);
-  
-//   const { logout } = useContext(AuthContext);
-
-//   const { data, isLoading, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useGetSocieties();
-//   const { mutate: toggleStatus } = useToggleSocietyStatus();
-
-//   const societies = data?.pages?.flatMap(page => page?.data?.societies || []) || [];
-
-//   // 🔥 UPDATED: Card ab clickable hai aur Edit Icon add kiya gaya hai
-//   const renderItem = ({ item }: any) => (
-//     <TouchableOpacity 
-//       style={styles.card}
-//       activeOpacity={0.8}
-//       onPress={() => navigation.navigate('EditSocietyScreen', { society: item })}
-//     >
-//       <View style={styles.cardHeader}>
-//         <View style={styles.iconBox}>
-//           <MaterialCommunityIcons name="office-building" size={28} color={theme.primary} />
-//         </View>
-//         <View style={{ flex: 1, paddingRight: 10 }}>
-//           <Text style={styles.societyName} numberOfLines={1}>{item.name}</Text>
-//           <Text style={styles.societyAddress} numberOfLines={1}>{item.city}, {item.state}</Text>
-          
-//           <View style={[styles.statusBadge, { backgroundColor: item.isActive ? theme.status.resolved + '20' : theme.status.pending + '20' }]}>
-//             <Text style={[styles.statusText, { color: item.isActive ? theme.status.resolved : theme.status.pending }]}>
-//               {item.isActive ? 'Active' : 'Suspended'}
-//             </Text>
-//           </View>
-//         </View>
-        
-//         <View style={styles.actions}>
-//           <TouchableOpacity 
-//             style={{ marginBottom: 12, padding: 4 }}
-//             onPress={() => navigation.navigate('EditSocietyScreen', { society: item })}
-//           >
-//             <MaterialCommunityIcons name="pencil-outline" size={22} color={theme.primary} />
-//           </TouchableOpacity>
-//           <Switch
-//             value={item.isActive}
-//             onValueChange={() => toggleStatus(item._id)}
-//             trackColor={{ false: theme.border, true: theme.primary }}
-//             thumbColor={Platform.OS === 'ios' ? '#FFFFFF' : (item.isActive ? theme.primaryLight : '#f4f3f4')}
-//           />
-//         </View>
-//       </View>
-//     </TouchableOpacity>
-//   );
-
-//   return (
-//     <SafeAreaView style={styles.container}>
-//       <View style={styles.header}>
-//         <Text style={styles.headerTitle}>All Societies</Text>
-//         <TouchableOpacity onPress={logout} style={styles.logoutBtn}>
-//           <MaterialCommunityIcons name="logout" size={24} color="#EF4444" />
-//         </TouchableOpacity>
-//       </View>
-
-//       {isLoading && !isRefetching ? (
-//         <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 40 }} />
-//       ) : (
-//         <FlatList
-//           data={societies}
-//           keyExtractor={(item) => item._id}
-//           renderItem={renderItem}
-//           contentContainerStyle={{ padding: 20, paddingBottom: 100 }}
-//           refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={theme.primary} />}
-//           onEndReached={() => hasNextPage && !isFetchingNextPage && fetchNextPage()}
-//           onEndReachedThreshold={0.5}
-//           ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={theme.primary} style={{ marginVertical: 20 }} /> : null}
-//           ListEmptyComponent={<Text style={{ textAlign: 'center', color: theme.textMuted, marginTop: 40 }}>No societies onboarded yet.</Text>}
-//         />
-//       )}
-
-//       <TouchableOpacity style={styles.fab} onPress={() => navigation.navigate('CreateSocietyScreen')}>
-//         <MaterialCommunityIcons name="plus" size={30} color="#FFF" />
-//       </TouchableOpacity>
-//     </SafeAreaView>
-//   );
-// };
-
-// const getStyles = (theme: any) => StyleSheet.create({
-//   container: { flex: 1, backgroundColor: theme.background },
-//   header: { padding: 24, paddingTop: Platform.OS === 'ios' ? 20 : 40, backgroundColor: theme.surface, borderBottomWidth: 1, borderBottomColor: theme.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-//   headerTitle: { fontSize: 24, fontWeight: '800', color: theme.textMain },
-//   logoutBtn: { padding: 8, backgroundColor: '#FEE2E2', borderRadius: 20 },
-  
-//   card: { backgroundColor: theme.surface, borderRadius: 16, padding: 16, marginBottom: 16, elevation: 2, borderWidth: 1, borderColor: theme.border },
-//   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-//   iconBox: { width: 50, height: 50, borderRadius: 25, backgroundColor: theme.primaryLight, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-//   societyName: { fontSize: 18, fontWeight: 'bold', color: theme.textMain, marginBottom: 2 },
-//   societyAddress: { fontSize: 13, color: theme.textMuted, marginBottom: 8 },
-  
-//   statusBadge: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-//   statusText: { fontSize: 11, fontWeight: 'bold', textTransform: 'uppercase' },
-//   actions: { alignItems: 'flex-end', justifyContent: 'space-between' },
-  
-//   fab: { position: 'absolute', bottom: 30, right: 24, backgroundColor: theme.primary, width: 60, height: 60, borderRadius: 30, justifyContent: 'center', alignItems: 'center', elevation: 8, shadowColor: theme.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 5 }
-// });
-
-// export default SuperAdminDashboardScreen;
-
-
-
-
-
-
-
-import React, { useState, useContext } from 'react';
+import React, { useState, useContext, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
-  TextInput, RefreshControl, ActivityIndicator, Alert
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  TextInput,
+  RefreshControl,
+  Alert,
+  StatusBar,
 } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useQuery } from '@tanstack/react-query';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { ThemeContext } from '../../context/ThemeContext';
 import { AuthContext } from '../../context/AuthContext';
+import { ThemeColors, getCardElevation } from '../../theme/colors';
+import { CollapsibleHeader, useCollapsibleHeader } from '../../components/CollapsibleHeader';
+import { SkeletonList } from '../../components/SkeletonCard';
 import { superAdminService } from '../../services/superAdminService';
 
 const SuperAdminDashboardScreen = ({ navigation }: any) => {
-  const { theme } = useContext(ThemeContext);
+  const { theme, isDarkMode } = useContext(ThemeContext);
   const { logout } = useContext(AuthContext);
-  const [search, setSearch] = useState('');
+  const styles = getStyles(theme);
+
+  // Sticky Search Bar (58px)
+  const { translateY, scrollHandler, contentTopPadding } = useCollapsibleHeader({
+    subHeaderHeight: 58,
+    hideSubHeader: false,
+  });
+
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 400);
+    return () => clearTimeout(handler);
+  }, [searchInput]);
 
   const {
     data: stats,
@@ -146,8 +56,9 @@ const SuperAdminDashboardScreen = ({ navigation }: any) => {
     isRefetching,
     refetch: refetchSocieties,
   } = useQuery({
-    queryKey: ['superAdminSocieties', search],
-    queryFn: () => superAdminService.getAllSocieties({ page: 1, limit: 15, search }),
+    queryKey: ['superAdminSocieties', debouncedSearch],
+    queryFn: () =>
+      superAdminService.getAllSocieties({ page: 1, limit: 15, search: debouncedSearch }),
   });
 
   const onRefresh = () => {
@@ -162,159 +73,254 @@ const SuperAdminDashboardScreen = ({ navigation }: any) => {
     ]);
   };
 
-  const renderStatCard = (title: string, value: string | number, subtext: string, icon: string, color: string) => (
-    <View style={[styles.statCard, { backgroundColor: theme.surface }]}>
-      <View style={[styles.iconBox, { backgroundColor: `${color}15` }]}>
-        <MaterialCommunityIcons name={icon} size={22} color={color} />
+  const renderStatCard = (
+    title: string,
+    value: string | number,
+    subtext: string,
+    icon: string,
+    color: string,
+    bgColor: string
+  ) => (
+    <View style={styles.statCard}>
+      <View style={styles.statTopRow}>
+        <View style={[styles.iconBox, { backgroundColor: bgColor }]}>
+          <MaterialCommunityIcons name={icon} size={21} color={color} />
+        </View>
+        <Text style={[styles.statSubPill, { color }]}>{subtext}</Text>
       </View>
-      <Text style={[styles.statValue, { color: theme.textMain }]}>{value}</Text>
-      <Text style={[styles.statTitle, { color: theme.textMain }]}>{title}</Text>
-      <Text style={[styles.statSub, { color: theme.textMuted }]}>{subtext}</Text>
+      <Text style={styles.statValue}>{value}</Text>
+      <Text style={styles.statTitle}>{title}</Text>
     </View>
   );
 
-  const renderSocietyCard = ({ item }: any) => (
-    <TouchableOpacity
-      activeOpacity={0.8}
-      style={[styles.societyCard, { backgroundColor: theme.surface }]}
-      onPress={() => navigation.navigate('SocietyDetailsScreen', { societyId: item._id })}
-    >
-      <View style={styles.cardHeader}>
-        <View style={{ flex: 1, paddingRight: 8 }}>
-          <Text style={[styles.societyName, { color: theme.textMain }]}>{item.name}</Text>
-          <Text style={[styles.societyLocation, { color: theme.textMuted }]}>
-            {item.city}, {item.state}
-          </Text>
-        </View>
+  const renderSocietyCard = ({ item, index }: { item: any; index: number }) => {
+    const isActive = item.isActive;
+    const statusColor = isActive ? theme.semantic.success : theme.semantic.danger;
+    const statusBg = isActive ? theme.semantic.successLight : theme.semantic.dangerLight;
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View style={[styles.badge, { backgroundColor: item.isActive ? '#E8F5E9' : '#FFEBEE' }]}>
-            <Text style={{ color: item.isActive ? '#2E7D32' : '#C62828', fontSize: 12, fontWeight: '700' }}>
-              {item.isActive ? 'Active' : 'Suspended'}
-            </Text>
+    return (
+      <Animated.View entering={FadeInDown.delay(Math.min(index * 45, 300)).duration(300)}>
+        <TouchableOpacity
+          activeOpacity={0.78}
+          style={styles.societyCard}
+          onPress={() => navigation.navigate('SocietyDetailsScreen', { societyId: item._id })}
+        >
+          <View style={styles.cardHeader}>
+            <View style={styles.societyIconBox}>
+              <MaterialCommunityIcons name="office-building" size={22} color={theme.primary} />
+            </View>
+
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text style={styles.societyName} numberOfLines={1}>
+                {item.name}
+              </Text>
+              <Text style={styles.societyLocation} numberOfLines={1}>
+                {item.city}, {item.state}
+              </Text>
+            </View>
+
+            <View style={styles.cardRightActions}>
+              <View style={[styles.badge, { backgroundColor: statusBg }]}>
+                <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
+                <Text style={[styles.badgeText, { color: statusColor }]}>
+                  {isActive ? 'Active' : 'Suspended'}
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                onPress={() => navigation.navigate('EditSocietyScreen', { society: item })}
+                style={styles.editBtn}
+                activeOpacity={0.75}
+              >
+                <MaterialCommunityIcons name="pencil-outline" size={17} color={theme.primary} />
+              </TouchableOpacity>
+            </View>
           </View>
-          <TouchableOpacity
-            onPress={() => navigation.navigate('EditSocietyScreen', { society: item })}
-            style={{ padding: 4 }}
-          >
-            <MaterialCommunityIcons name="pencil-outline" size={20} color={theme.primary} />
-          </TouchableOpacity>
-        </View>
-      </View>
 
-      <View style={[styles.countsRow, { borderTopColor: theme.border }]}>
-        <View style={styles.countPill}>
-          <MaterialCommunityIcons name="home-account" size={16} color="#1976D2" />
-          <Text style={[styles.countText, { color: theme.textMain }]}>
-            {item.residentsCount ?? 0} Residents
-          </Text>
-        </View>
-        <View style={styles.countPill}>
-          <MaterialCommunityIcons name="account-hard-hat" size={16} color="#F57C00" />
-          <Text style={[styles.countText, { color: theme.textMain }]}>
-            {item.workersCount ?? 0} Workers
-          </Text>
-        </View>
-        <MaterialCommunityIcons name="chevron-right" size={20} color={theme.textMuted} style={{ marginLeft: 'auto' }} />
-      </View>
-    </TouchableOpacity>
-  );
+          <View style={styles.countsRow}>
+            <View style={styles.countPill}>
+              <MaterialCommunityIcons
+                name="home-account"
+                size={15}
+                color={theme.semantic.info}
+              />
+              <Text style={styles.countText}>
+                {item.residentsCount ?? 0} Residents
+              </Text>
+            </View>
+
+            <View style={styles.countPill}>
+              <MaterialCommunityIcons
+                name="account-hard-hat"
+                size={15}
+                color={theme.semantic.warning}
+              />
+              <Text style={styles.countText}>
+                {item.workersCount ?? 0} Workers
+              </Text>
+            </View>
+
+            <MaterialCommunityIcons
+              name="chevron-right"
+              size={19}
+              color={theme.iconMuted}
+              style={{ marginLeft: 'auto' }}
+            />
+          </View>
+        </TouchableOpacity>
+      </Animated.View>
+    );
+  };
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
-      {/* Top Header */}
-      <View style={styles.header}>
-        <View>
-          <Text style={[styles.headerTitle, { color: theme.textMain }]}>Super Admin</Text>
-          <Text style={[styles.headerSub, { color: theme.textMuted }]}>All Societies Overview</Text>
-        </View>
+    <View style={styles.container}>
+      <StatusBar
+        barStyle={isDarkMode ? 'light-content' : 'dark-content'}
+        backgroundColor={theme.surface}
+      />
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <TouchableOpacity
-            style={[styles.addBtn, { backgroundColor: theme.primary }]}
-            onPress={() => navigation.navigate('CreateSocietyScreen')}
-          >
-            <MaterialCommunityIcons name="plus" size={20} color="#FFF" />
-            <Text style={styles.addBtnText}>New</Text>
-          </TouchableOpacity>
+      <CollapsibleHeader
+        title="Super Admin"
+        subtitle="All Societies Overview"
+        translateY={translateY}
+        rightElement={
+          <View style={styles.headerActionsRow}>
+            <TouchableOpacity
+              style={styles.addBtn}
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('CreateSocietyScreen')}
+            >
+              <MaterialCommunityIcons name="plus" size={18} color="#FFFFFF" />
+              <Text style={styles.addBtnText}>New</Text>
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.logoutBtn, { backgroundColor: '#FEE2E2' }]}
-            onPress={handleLogout}
-          >
-            <MaterialCommunityIcons name="logout" size={20} color="#DC2626" />
-          </TouchableOpacity>
-        </View>
-      </View>
+            <TouchableOpacity
+              style={styles.logoutBtn}
+              activeOpacity={0.8}
+              onPress={handleLogout}
+            >
+              <MaterialCommunityIcons name="logout" size={18} color={theme.semantic.danger} />
+            </TouchableOpacity>
+          </View>
+        }
+        subHeader={
+          <View style={styles.searchWrapper}>
+            <View
+              style={[
+                styles.searchBox,
+                isSearchFocused && { borderColor: theme.primary, borderWidth: 1.5 },
+              ]}
+            >
+              <MaterialCommunityIcons
+                name="magnify"
+                size={20}
+                color={isSearchFocused ? theme.primary : theme.iconMuted}
+              />
+              <TextInput
+                placeholder="Search society by name..."
+                placeholderTextColor={theme.textMuted}
+                value={searchInput}
+                onChangeText={setSearchInput}
+                onFocus={() => setIsSearchFocused(true)}
+                onBlur={() => setIsSearchFocused(false)}
+                style={styles.searchInput}
+              />
+              {searchInput.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => setSearchInput('')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <MaterialCommunityIcons name="close-circle" size={18} color={theme.iconMuted} />
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        }
+      />
 
-      <FlatList
+      <Animated.FlatList
         data={societiesRes?.data?.societies || []}
         keyExtractor={(item) => item._id}
         renderItem={renderSocietyCard}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 30 }}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={onRefresh} />}
+        onScroll={scrollHandler}
+        scrollEventThrottle={16}
+        contentContainerStyle={[styles.listContainer, { paddingTop: contentTopPadding }]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefetching}
+            onRefresh={onRefresh}
+            progressViewOffset={contentTopPadding}
+            tintColor={theme.primary}
+          />
+        }
         ListHeaderComponent={
           <>
             {/* Global Stats Grid */}
+            <Text style={styles.sectionLabel}>Platform Metrics</Text>
             {statsLoading ? (
-              <ActivityIndicator size="small" color={theme.primary} style={{ marginVertical: 20 }} />
+              <SkeletonList count={4} variant="stat" />
             ) : (
-              <View style={styles.statsGrid}>
+              <Animated.View entering={FadeInDown.duration(320)} style={styles.statsGrid}>
                 {renderStatCard(
                   'Societies',
                   stats?.societies?.total ?? 0,
                   `${stats?.societies?.active ?? 0} Active`,
                   'office-building',
-                  '#4F46E5'
+                  theme.primary,
+                  theme.primaryLight
                 )}
                 {renderStatCard(
                   'Residents',
                   stats?.residents?.total ?? 0,
                   `${stats?.residents?.active ?? 0} Active`,
                   'account-group',
-                  '#0EA5E9'
+                  theme.semantic.info,
+                  theme.semantic.infoLight
                 )}
                 {renderStatCard(
                   'Workers',
                   stats?.workers?.total ?? 0,
                   `${stats?.workers?.onDuty ?? 0} On Duty`,
                   'account-hard-hat',
-                  '#F59E0B'
+                  theme.semantic.warning,
+                  theme.semantic.warningLight
                 )}
                 {renderStatCard(
                   'Pending Tickets',
                   stats?.pendingTickets ?? 0,
                   `${stats?.activeVisitors ?? 0} Visitors In`,
                   'ticket-outline',
-                  '#EF4444'
+                  theme.semantic.danger,
+                  theme.semantic.dangerLight
                 )}
-              </View>
+              </Animated.View>
             )}
 
-            {/* Search Bar */}
-            <View style={[styles.searchBox, { backgroundColor: theme.surface }]}>
-              <MaterialCommunityIcons name="magnify" size={20} color={theme.textMuted} />
-              <TextInput
-                placeholder="Search society by name..."
-                placeholderTextColor={theme.textMuted}
-                value={search}
-                onChangeText={setSearch}
-                style={[styles.searchInput, { color: theme.textMain }]}
-              />
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionLabel}>
+                Societies ({societiesRes?.totalCount ?? 0})
+              </Text>
             </View>
-
-            <Text style={[styles.sectionTitle, { color: theme.textMain }]}>
-              Societies ({societiesRes?.totalCount ?? 0})
-            </Text>
           </>
         }
         ListEmptyComponent={
-          !listLoading ? (
-            <Text style={{ textAlign: 'center', color: theme.textMuted, marginTop: 30 }}>
-              No societies found.
-            </Text>
+          listLoading ? (
+            <SkeletonList count={4} />
           ) : (
-            <ActivityIndicator size="large" color={theme.primary} style={{ marginTop: 30 }} />
+            <View style={styles.emptyCard}>
+              <MaterialCommunityIcons
+                name="office-building-outline"
+                size={38}
+                color={theme.iconMuted}
+              />
+              <Text style={styles.emptyTitle}>No societies found</Text>
+              <Text style={styles.emptySub}>
+                {debouncedSearch
+                  ? 'Try searching with a different society name.'
+                  : 'Tap "+ New" in the top bar to onboard your first society.'}
+              </Text>
+            </View>
           )
         }
       />
@@ -322,31 +328,204 @@ const SuperAdminDashboardScreen = ({ navigation }: any) => {
   );
 };
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, paddingTop: 20 },
-  headerTitle: { fontSize: 24, fontWeight: '800' },
-  headerSub: { fontSize: 13, marginTop: 2 },
-  addBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, gap: 4 },
-  addBtnText: { color: '#FFF', fontWeight: '700', fontSize: 14 },
-  logoutBtn: { padding: 9, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10, marginBottom: 16 },
-  statCard: { width: '48%', padding: 14, borderRadius: 14, elevation: 2 },
-  iconBox: { width: 38, height: 38, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
-  statValue: { fontSize: 22, fontWeight: '800' },
-  statTitle: { fontSize: 13, fontWeight: '600', marginTop: 2 },
-  statSub: { fontSize: 11, marginTop: 2 },
-  searchBox: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, borderRadius: 12, height: 46, marginBottom: 16, elevation: 1 },
-  searchInput: { flex: 1, marginLeft: 8, fontSize: 14 },
-  sectionTitle: { fontSize: 16, fontWeight: '700', marginBottom: 10 },
-  societyCard: { padding: 14, borderRadius: 14, marginBottom: 12, elevation: 2 },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
-  societyName: { fontSize: 16, fontWeight: '700' },
-  societyLocation: { fontSize: 12, marginTop: 2 },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
-  countsRow: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingTop: 10, borderTopWidth: 0.5 },
-  countPill: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  countText: { fontSize: 13, fontWeight: '600' },
-});
+const getStyles = (theme: ThemeColors) => {
+  const cardElevation = getCardElevation(theme);
+
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: theme.background },
+
+    headerActionsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    addBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.primary,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 10,
+      gap: 4,
+    },
+    addBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 13 },
+    logoutBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 10,
+      backgroundColor: theme.semantic.dangerLight,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+
+    // Search Bar inside Sticky SubHeader
+    searchWrapper: {
+      paddingHorizontal: 18,
+      paddingTop: 2,
+      paddingBottom: 12,
+    },
+    searchBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.background,
+      paddingHorizontal: 13,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: theme.border,
+      height: 44,
+    },
+    searchInput: {
+      flex: 1,
+      marginLeft: 8,
+      fontSize: 14,
+      color: theme.textMain,
+      paddingVertical: 0,
+    },
+
+    listContainer: {
+      paddingHorizontal: 18,
+      paddingBottom: 36,
+    },
+
+    sectionHeaderRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginTop: 4,
+    },
+    sectionLabel: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: theme.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.8,
+      marginBottom: 10,
+      marginLeft: 2,
+    },
+
+    // Stats Grid
+    statsGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      marginBottom: 10,
+    },
+    statCard: {
+      ...cardElevation,
+      width: '48.2%',
+      padding: 15,
+      borderRadius: 16,
+      marginBottom: 12,
+    },
+    statTopRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    iconBox: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    statSubPill: {
+      fontSize: 11,
+      fontWeight: '700',
+    },
+    statValue: { fontSize: 24, fontWeight: '900', color: theme.textMain },
+    statTitle: { fontSize: 12.5, fontWeight: '600', color: theme.textMuted, marginTop: 2 },
+
+    // Society Cards
+    societyCard: {
+      ...cardElevation,
+      padding: 15,
+      borderRadius: 16,
+      marginBottom: 12,
+    },
+    cardHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 12,
+    },
+    societyIconBox: {
+      width: 42,
+      height: 42,
+      borderRadius: 13,
+      backgroundColor: theme.primaryLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 11,
+    },
+    societyName: { fontSize: 16, fontWeight: '700', color: theme.textMain },
+    societyLocation: { fontSize: 12.5, color: theme.textMuted, marginTop: 2, fontWeight: '500' },
+
+    cardRightActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    badge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: 8,
+      gap: 5,
+    },
+    statusDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+    },
+    badgeText: {
+      fontSize: 10.5,
+      fontWeight: '800',
+      textTransform: 'uppercase',
+    },
+    editBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: 9,
+      backgroundColor: theme.primaryLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+
+    countsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 16,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    countPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    countText: { fontSize: 12.5, fontWeight: '600', color: theme.textMain },
+
+    // Empty State
+    emptyCard: {
+      ...cardElevation,
+      padding: 28,
+      borderRadius: 16,
+      alignItems: 'center',
+      marginTop: 12,
+      borderStyle: 'dashed',
+    },
+    emptyTitle: { fontSize: 15, fontWeight: '700', color: theme.textMain, marginTop: 10 },
+    emptySub: {
+      fontSize: 12.5,
+      color: theme.textMuted,
+      textAlign: 'center',
+      marginTop: 4,
+      lineHeight: 18,
+    },
+  });
+};
 
 export default SuperAdminDashboardScreen;
